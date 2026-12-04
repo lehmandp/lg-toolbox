@@ -1,188 +1,64 @@
 'use client'
-import { useEffect, useState } from 'react'
+import {useState} from 'react'
 
-type Review = {
-  id: string
-  homeowner_name: string
-  homeowner_email: string
-  property_address: string
-  review_preference: string
-  status: string
-  assigned_role: string
-  received_at: string
-  review_date: string | null
-  answers_text: string
-  loan_snapshot: Record<string, string>
-  findings: Record<string, string>
-  actions: { id:string; task:string; owner:string; due:string; done:boolean }[]
-  report_text: string
-  internal_notes: string
-  delivered_at: string | null
+type Key='name'|'property'|'date'|'balance'|'rate'|'payment'|'program'|'strike'|'summary'|'mortgage'|'costs'|'equity'|'plans'|'team'|'actions'|'closing'
+type Form=Record<Key,string>
+const init:Form={name:'',property:'',date:new Date().toISOString().slice(0,10),balance:'',rate:'',payment:'',program:'',strike:'',summary:'',mortgage:'',costs:'',equity:'',plans:'',team:'',actions:'',closing:'We are here whenever you need mortgage advice, and we will continue monitoring opportunities as your goals evolve. Thank you for your continued trust.'}
+const groups:[Key,string,string][]=[
+['summary','Homeownership Overview','The client’s situation and priorities'],
+['mortgage','Mortgage Health & Opportunities','Mortgage fit, payment strategy, refinancing or payoff opportunities'],
+['costs','Taxes, Insurance & Escrow','Insurance, property taxes, escrow changes and homeownership expenses'],
+['equity','Home Value & Equity','Value context, equity goals and Realtor CMA requests'],
+['plans','Future Real Estate Plans','Moving, buying, investing, renovating or other goals'],
+['team','Your Financial Team','Requested professional introductions and recommendations'],
+['actions','Your Action Plan','Clear next steps and follow-up commitments']]
+const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c))
+const lines=(s:string)=>esc(s).replace(/\n/g,'<br>')
+const css='body{margin:0;background:#e9edf2;font-family:Arial,sans-serif;color:#26394e}*{box-sizing:border-box}.report{background:white;max-width:790px;margin:22px auto;padding:48px 54px;box-shadow:0 5px 25px #0002}.bar{height:5px;background:#a26028;margin:-48px -54px 28px}.head{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;color:#1c466f;letter-spacing:1.5px}.head em{color:#a26028;font-size:9px;font-style:normal}h1{font-size:38px;line-height:1.12;margin:40px 0 28px;color:#193c64;letter-spacing:-1.2px}.meta{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:15px;border-block:1px solid #d8dee5;padding:17px 0}.meta small{display:block;color:#8793a0;font-size:9px;letter-spacing:1px;margin-bottom:6px}.meta strong{display:block;font-size:12px;line-height:1.5}.intro{margin:26px 0;font-size:12px;line-height:1.85;color:#566779}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#f2f5f8;padding:12px;break-inside:avoid}.stat small{font-size:9px;display:block;color:#768797;margin-bottom:6px}.stat strong{font-size:13px;color:#1c466f}section{margin:30px 0;break-inside:avoid-page}.label{font-size:10px;font-weight:800;color:#a26028;letter-spacing:1.2px;border-bottom:1px solid #d8dee5;padding-bottom:8px;margin-bottom:13px}.content{font-size:12px;line-height:1.9;color:#405266;overflow-wrap:anywhere}.closing{background:#f2f5f8;padding:20px;break-inside:avoid}footer{display:flex;justify-content:space-between;margin-top:32px;padding-top:15px;border-top:2px solid #1c466f;font-size:10px;color:#617389}.fine{font-size:8px;line-height:1.6;color:#8b98a5;margin-top:18px}@page{size:letter;margin:.55in}@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}.report{padding:0;margin:0;box-shadow:none;max-width:none}.bar{margin:0 0 28px}.stats,.meta,footer,.closing{break-inside:avoid}}'
+function html(f:Form){
+ const labels:[Key,string][]=[['program','Loan program'],['balance','Current balance'],['rate','Interest rate'],['payment','Monthly payment'],['strike','Strike Price savings goal']]
+ const stats=labels.filter(([k])=>f[k].trim()).map(([k,l])=>'<div class="stat"><small>'+esc(l)+'</small><strong>'+esc(f[k])+'</strong></div>').join('')
+ return '<div class="report"><div class="bar"></div><div class="head"><span>THE LEHMAN GROUP</span><em>ANNUAL HOMEOWNERSHIP REVIEW</em></div><h1>Your Annual<br>Homeownership Review</h1><div class="meta"><div><small>PREPARED FOR</small><strong>'+esc(f.name||'Homeowner')+'</strong></div><div><small>PROPERTY</small><strong>'+esc(f.property||'—')+'</strong></div><div><small>REVIEW DATE</small><strong>'+esc(f.date)+'</strong></div></div><p class="intro">Managing a mortgage means more than refinancing. Our goal is to help ensure your mortgage, homeownership costs, and longer-term plans continue to work for you.</p>'+
+ (stats?'<section><div class="label">MORTGAGE AT A GLANCE</div><div class="stats">'+stats+'</div></section>':'')+
+ groups.filter(([k])=>f[k].trim()).map(([k,l])=>'<section><div class="label">'+esc(l.toUpperCase())+'</div><div class="content">'+lines(f[k])+'</div></section>').join('')+
+ '<section class="closing"><div class="label">WE ARE HERE FOR YOU</div><div class="content">'+lines(f.closing)+'</div></section><footer><span><strong>THE LEHMAN GROUP</strong><br>www.lehmangrp.com</span><span>A better way to manage your mortgage.</span></footer><p class="fine">For informational purposes only. This is not an appraisal, loan approval, tax or legal advice, or a guarantee of savings. Any financing proposal requires a separate review of terms, eligibility, costs and current pricing.</p></div>'
 }
-const headings = [
-  ['mortgage','Mortgage Assessment'],
-  ['expenses','Property Taxes, Insurance & Homeownership Costs'],
-  ['equity','Home Value & Equity'],
-  ['goals','Future Real Estate Goals'],
-  ['financialTeam','Financial Team & Referrals'],
-  ['recommendations','Recommended Next Steps'],
-] as const
-const loanFields = [
-  ['balance','Current mortgage balance'],
-  ['rate','Interest rate'],
-  ['payment','Monthly payment'],
-  ['loanType','Loan program'],
-  ['term','Remaining term'],
-  ['servicer','Loan servicer'],
-  ['strikeTarget','Strike Price savings target'],
-] as const
-const input = 'block w-full min-w-0 border border-[#d8dee8] bg-white px-3 py-2.5 text-sm text-[#1f2937]'
-const button = 'border border-[#d8dee8] bg-white px-3 py-2 text-sm font-semibold hover:bg-[#eef4fa]'
-function blank(): Partial<Review> {
-  return { homeowner_name:'', homeowner_email:'', property_address:'', review_preference:'',
-    status:'received', assigned_role:'Team Lead', answers_text:'', loan_snapshot:{},
-    findings:{}, actions:[], report_text:'', internal_notes:'', review_date:new Date().toISOString().slice(0,10) }
-}
-function makeReport(r: Partial<Review>): string {
-  const findings = r.findings || {}
-  const loans = r.loan_snapshot || {}
-  const mortgageLines = loanFields.filter(([key])=>loans[key]?.trim()).map(([key,label])=>label+': '+loans[key])
-  const text = (key:string) => findings[key]?.trim() || 'No additional findings recorded.'
-  return [
-    'ANNUAL HOMEOWNERSHIP REVIEW',
-    'THE LEHMAN GROUP',
-    '',
-    'Prepared for: '+(r.homeowner_name||'[Homeowner]'),
-    'Property: '+(r.property_address||'[Property address]'),
-    'Review date: '+(r.review_date||new Date().toISOString().slice(0,10)),
-    '',
-    'OUR APPROACH',
-    'Our commitment to you extends beyond closing. This annual review looks at your mortgage, the costs of homeownership, and your changing goals so we can help you plan ahead.',
-    '',
-    'YOUR CURRENT MORTGAGE',
-    ...(mortgageLines.length?mortgageLines:['Current mortgage details were not provided.']),
-    '',
-    ...headings.flatMap(([key,label]) => [label.toUpperCase(),text(key),'']),
-    'ONGOING MORTGAGE MANAGEMENT',
-    'We will continue to monitor potential mortgage opportunities and remain available whenever your homeownership needs change.',
-    '',
-    'This review is educational and based on information available at the time. It is not an appraisal, loan approval, tax or legal advice, or a guarantee of savings. Any proposed loan transaction requires separate analysis and verification.'
-  ].join('\n')
-}
-export default function AnnualReviewManager() {
-  const [reviews,setReviews] = useState<Review[]>([])
-  const [draft,setDraft] = useState<Partial<Review>>(blank)
-  const [id,setId] = useState('')
-  const [working,setWorking] = useState(false)
-  const [error,setError] = useState('')
-  const [message,setMessage] = useState('')
-  const [showHistory,setShowHistory] = useState(false)
-  const update = (key: keyof Review,value: unknown) => setDraft(prev=>({...prev,[key]:value}))
-  const nested = (key:'loan_snapshot'|'findings',field:string,value:string) =>
-    setDraft(prev=>({...prev,[key]:{...(prev[key]||{}),[field]:value}}))
-  async function refresh() {
-    try {
-      const res = await fetch('/api/annual-reviews',{cache:'no-store'})
-      const result = await res.json()
-      if(!res.ok) throw new Error(result.error||'Could not load reviews')
-      setReviews(result.reviews||[])
-    } catch(e) { setError(e instanceof Error?e.message:'Could not load reviews') }
-  }
-  useEffect(()=>{void refresh()},[])
-  function newReport() {
-    setId('');setDraft(blank());setError('');setMessage('');setShowHistory(false)
-  }
-  function open(r:Review) {
-    setId(r.id)
-    setDraft({...r,loan_snapshot:{...(r.loan_snapshot||{})},findings:{...(r.findings||{})}})
-    setError('');setMessage('');setShowHistory(false)
-  }
-  async function save() {
-    setWorking(true);setError('');setMessage('')
-    try {
-      const method = id?'PATCH':'POST'
-      const res = await fetch('/api/annual-reviews',{
-        method,headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(id?{...draft,id}:{...draft})
-      })
-      const result = await res.json()
-      if(!res.ok)throw new Error(result.error||'Unable to save report')
-      setId(result.review.id)
-      setDraft(result.review)
-      setMessage('Report saved successfully.')
-      await refresh()
-    } catch(e) { setError(e instanceof Error?e.message:'Unable to save report') }
-    finally { setWorking(false) }
-  }
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(draft.report_text||'')
-      setMessage('Report copied. You can paste it into your email or document.')
-    } catch {setError('The browser blocked copying. Select and copy the report manually.')}
-  }
-  function download() {
-    const blob = new Blob([draft.report_text||''],{type:'text/plain;charset=utf-8'})
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href=url
-    link.download='Annual-Review-'+(draft.homeowner_name||'Homeowner').replace(/[^a-z0-9]+/gi,'-')+'.txt'
-    link.click()
-    URL.revokeObjectURL(url)
-  }
-  return <div className="space-y-4">
-    <section className="rounded-xl border border-[#d8dee8] bg-white p-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="text-xs font-semibold uppercase tracking-wider text-[#6b7280]">Annual Homeownership Review</div>
-          <h3 className="mt-1 text-2xl font-extrabold">Homeowner Report Builder</h3>
-          <p className="mt-2 max-w-3xl text-sm text-[#6b7280]">Paste the questionnaire email, enter your findings, and prepare a personalized report. No connection to Wix is needed.</p>
-        </div>
-        <div className="flex gap-2"><button className={button} type="button" onClick={()=>setShowHistory(v=>!v)}>Saved Reviews ({reviews.length})</button><button className="bg-[#1f4b7a] px-4 py-2 text-sm font-semibold text-white" type="button" onClick={newReport}>+ New Review</button></div>
-      </div>
-      {showHistory && <div className="mt-5 border-t pt-3">
-        {reviews.length===0?<p className="text-sm text-[#6b7280]">No reviews saved yet.</p>:<div className="max-h-72 divide-y overflow-auto">{reviews.map(r=><button type="button" key={r.id} onClick={()=>open(r)} className="flex w-full flex-wrap items-center justify-between gap-2 px-2 py-3 text-left hover:bg-[#f5f7fa]"><span><strong className="block text-sm">{r.homeowner_name}</strong><span className="text-xs text-[#6b7280]">{r.property_address||r.homeowner_email}</span></span><span className="text-xs text-[#6b7280]">{r.status.replaceAll('_',' ')} · {new Date(r.received_at).toLocaleDateString()}</span></button>)}</div>}
-      </div>}
-    </section>
-    <div className="grid gap-4 xl:grid-cols-2">
-      <section className="space-y-4 rounded-xl border border-[#d8dee8] bg-white p-5">
-        <h3 className="font-extrabold">1. Homeowner & Questionnaire</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-xs font-semibold">Homeowner name<input className={input+' mt-1'} value={draft.homeowner_name||''} onChange={e=>update('homeowner_name',e.target.value)} /></label>
-          <label className="block text-xs font-semibold">Homeowner email<input type="email" className={input+' mt-1'} value={draft.homeowner_email||''} onChange={e=>update('homeowner_email',e.target.value)} /></label>
-          <label className="block text-xs font-semibold sm:col-span-2">Property address<input className={input+' mt-1'} value={draft.property_address||''} onChange={e=>update('property_address',e.target.value)} /></label>
-          <label className="block text-xs font-semibold">Review date<input className={input+' mt-1'} type="date" value={draft.review_date||''} onChange={e=>update('review_date',e.target.value||null)} /></label>
-          <label className="block text-xs font-semibold">Delivery preference<input className={input+' mt-1'} value={draft.review_preference||''} onChange={e=>update('review_preference',e.target.value)} placeholder="Written / Call / Other" /></label>
-        </div>
-        <label className="block text-xs font-semibold">Paste the full questionnaire email here
-          <textarea className={input+' mt-1 min-h-64 font-normal leading-6'} value={draft.answers_text||''} onChange={e=>update('answers_text',e.target.value)} placeholder="Paste the questions and answers received from Wix. The original responses stay available while you write your report." />
-        </label>
-        <p className="text-xs text-[#6b7280]">The questionnaire is source material for your analysis; pasted text is not automatically interpreted or added to the homeowner report.</p>
-        <h3 className="border-t pt-4 font-extrabold">2. Current Mortgage Details</h3>
-        <div className="grid gap-3 sm:grid-cols-2">{loanFields.map(([key,label])=><label key={key} className="block text-xs font-semibold">{label}<input className={input+' mt-1'} value={draft.loan_snapshot?.[key]||''} onChange={e=>nested('loan_snapshot',key,e.target.value)} /></label>)}</div>
-      </section>
-      <section className="space-y-4 rounded-xl border border-[#d8dee8] bg-white p-5">
-        <h3 className="font-extrabold">3. Your Findings & Recommendations</h3>
-        <p className="text-sm text-[#6b7280]">Write in client-friendly language. Only include conclusions supported by verified information.</p>
-        {headings.map(([key,label])=><label key={key} className="block text-xs font-semibold">{label}<textarea className={input+' mt-1 min-h-24 font-normal'} value={draft.findings?.[key]||''} onChange={e=>nested('findings',key,e.target.value)} placeholder={'Your findings on '+label.toLowerCase()+'…'} /></label>)}
-        <label className="block text-xs font-semibold border-t pt-4">Internal notes (not included in report)<textarea className={input+' mt-1 min-h-20 font-normal'} value={draft.internal_notes||''} onChange={e=>update('internal_notes',e.target.value)} /></label>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-xs font-semibold">Review status<select className={input+' mt-1'} value={draft.status||'received'} onChange={e=>update('status',e.target.value)}><option value="received">Received</option><option value="preparing">Preparing</option><option value="analysis">Under Analysis</option><option value="report_ready">Report Ready</option><option value="delivered">Delivered</option><option value="complete">Complete</option></select></label>
-          <label className="block text-xs font-semibold">Responsible role<select className={input+' mt-1'} value={draft.assigned_role||'Team Lead'} onChange={e=>update('assigned_role',e.target.value)}><option>Team Lead</option><option>Production Assistant</option><option>Production Manager (Processor)</option></select></label>
-        </div>
-      </section>
-    </div>
-    <section className="space-y-4 rounded-xl border border-[#d8dee8] bg-white p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-extrabold">4. Homeowner Report</h3><p className="text-sm text-[#6b7280]">Generate a first draft, edit freely, then save or copy it.</p></div>
-      <button type="button" className="bg-[#1f4b7a] px-4 py-2.5 text-sm font-semibold text-white" onClick={()=>{if(draft.report_text?.trim()&&!window.confirm('Replace the existing report draft with a new one from your findings?'))return;update('report_text',makeReport(draft));setMessage('Draft generated. Please verify all figures and recommendations.')}}>Generate Report Draft</button></div>
-      <textarea aria-label="Editable homeowner report" className={input+' min-h-96 whitespace-pre-wrap font-mono text-xs leading-6'} value={draft.report_text||''} onChange={e=>update('report_text',e.target.value)} placeholder="Generate a draft from your findings, or write your own report here." />
-      {error&&<p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
-      {message&&<p role="status" className="text-sm font-semibold text-emerald-700">{message}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={working} className="bg-[#1f4b7a] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50" onClick={save}>{working?'Saving…':id?'Save Changes':'Save Review'}</button>
-        <button type="button" disabled={!draft.report_text} onClick={copy} className={button}>Copy Report</button>
-        <button type="button" disabled={!draft.report_text} onClick={download} className={button}>Download Text</button>
-      </div>
-      <p className="text-xs text-[#6b7280]">Internal use. Report content is stored in the secured LG Loan Toolbox database. Client delivery is manual; saving does not send any email.</p>
-    </section>
-  </div>
+const field='mt-1 w-full border border-[#d8dee8] bg-white px-3 py-2.5 text-sm'
+export default function AnnualReviewManager(){
+ const [f,setF]=useState<Form>(init)
+ const [questionnaire,setQuestionnaire]=useState('')
+ const [source,setSource]=useState(false)
+ const [preview,setPreview]=useState(false)
+ function change(k:Key,value:string){setF(p=>({...p,[k]:value}))}
+ function print(){
+  const w=window.open('','_blank')
+  if(!w){alert('Please allow pop-ups, then try Print / Save PDF again.');return}
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Homeownership Review</title><style>'+css+'</style></head><body>'+html(f)+'</body></html>')
+  w.document.close();w.focus();w.setTimeout(()=>w.print(),350)
+ }
+ return <div className="space-y-4">
+ <div className="border border-[#d8dee8] bg-white p-5 flex flex-wrap justify-between gap-4">
+  <div><p className="text-xs font-bold uppercase tracking-wider text-[#a26028]">Annual Homeownership Review</p><h2 className="text-2xl font-extrabold">Homeowner Report Builder</h2><p className="text-sm text-[#697789] mt-2">A client-facing report template. Nothing is saved or sent automatically.</p></div>
+  <div className="flex gap-2 items-start"><button type="button" className="border px-3 py-2 text-sm" onClick={()=>setPreview(v=>!v)}>{preview?'Edit Form':'Preview'}</button><button type="button" className="bg-[#1f4b7a] text-white px-4 py-2 text-sm font-bold" onClick={print}>Print / Save PDF</button></div>
+ </div>
+ {preview?<div className="overflow-auto border bg-[#e9edf2] p-3"><style>{css.replaceAll('body{','[data-review-preview]{')}</style><div data-review-preview dangerouslySetInnerHTML={{__html:html(f)}}/></div>:<>
+ <section className="space-y-4 border border-[#d8dee8] bg-white p-5">
+  <h3 className="font-bold">1. Homeowner</h3>
+  <div className="grid gap-3 sm:grid-cols-2">{([['name','Homeowner'],['property','Property Address'],['date','Review Date']] as const).map(([k,l])=><label key={k} className="text-xs font-bold">{l}<input className={field} type={k==='date'?'date':'text'} value={f[k]} onChange={e=>change(k,e.target.value)}/></label>)}</div>
+  <button type="button" className="text-sm text-[#1f4b7a] underline" onClick={()=>setSource(v=>!v)}>{source?'Hide':'Show'} questionnaire reference (optional)</button>
+  {source&&<div><p className="text-xs text-[#697789] mb-2">Paste the Wix email here for reference. It will not be printed or stored.</p><textarea className={field+' min-h-52'} value={questionnaire} onChange={e=>setQuestionnaire(e.target.value)}/></div>}
+ </section>
+ <section className="border border-[#d8dee8] bg-white p-5 space-y-4">
+  <h3 className="font-bold">2. Mortgage Snapshot</h3><p className="text-xs text-[#697789]">Only completed fields appear in the finished report.</p>
+  <div className="grid gap-3 sm:grid-cols-3">{([['program','Loan Program'],['balance','Current Balance'],['rate','Interest Rate'],['payment','Monthly Payment'],['strike','Strike Price Savings Goal']] as const).map(([k,l])=><label key={k} className="text-xs font-bold">{l}<input className={field} value={f[k]} onChange={e=>change(k,e.target.value)}/></label>)}</div>
+ </section>
+ <section className="border border-[#d8dee8] bg-white p-5 space-y-4">
+  <h3 className="font-bold">3. Findings & Recommendations</h3><p className="text-xs text-[#697789]">Leave irrelevant sections blank; they will be omitted. Enter only verified information and conclusions.</p>
+  {groups.map(([k,l,hint])=><label key={k} className="block text-xs font-bold">{l}<span className="block font-normal text-[#697789] mt-1">{hint}</span><textarea className={field+' min-h-28 font-normal leading-6'} value={f[k]} onChange={e=>change(k,e.target.value)}/></label>)}
+  <label className="block text-xs font-bold">Closing Note<textarea className={field+' min-h-24 font-normal leading-6'} value={f.closing} onChange={e=>change('closing',e.target.value)}/></label>
+  <div className="border-t border-[#d8dee8] pt-4 flex flex-wrap gap-3 items-center"><button type="button" className="bg-[#1f4b7a] px-4 py-2 text-white font-bold text-sm" onClick={print}>Print / Save PDF</button><button type="button" className="text-xs underline" onClick={()=>{if(confirm('Clear all fields? Unsaved work will be lost.')){setF({...init,date:new Date().toISOString().slice(0,10)});setQuestionnaire('')}}}>Clear Form</button></div>
+  <p className="text-xs text-[#697789]">Use your browser's print dialog and choose Save as PDF. No database, local storage, or email delivery is involved.</p>
+ </section>
+ </>}
+ </div>
 }
