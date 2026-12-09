@@ -1,3 +1,4 @@
+import { hasToolboxAiAccess } from '@/lib/ai/access'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { decryptKey } from '@/lib/ai/crypto'
@@ -21,6 +22,7 @@ export async function POST(request:Request) {
   const db=await createClient()
   const {data:{user}}=await db.auth.getUser()
   if(!user)return NextResponse.json({error:'Unauthorized'},{status:401})
+  if(!await hasToolboxAiAccess(user.id))return NextResponse.json({error:'Loan Officer AI access required'},{status:403})
   const body=await request.json().catch(()=>null)
   const allowed=['Auto','Originator Coach','Business Advisor','Realtor Prospecting','Marketing','Lending Guidelines']
   if(!body||!allowed.includes(body.mode)||!Array.isArray(body.messages)||body.messages.length>16)return NextResponse.json({error:'Invalid request'},{status:400})
