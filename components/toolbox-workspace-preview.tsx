@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import type { Tool } from '@/lib/types'
+import InlineNativeModule, { isInlineNativeModule } from '@/components/workspace-native-modules'
 
-type Tab = { id: string; name: string; href: string }
+type Tab = { id: string; name: string; href: string; kind: 'home' | 'module' | 'tool' | 'directory' }
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
 type SimpleTask = { id: number; title: string; done: boolean }
 const fixedModules = [
@@ -13,9 +15,9 @@ const fixedModules = [
   { name: 'Post-Close Process', href: '/post-close' },
 ]
 
-export default function ToolboxWorkspacePreview() {
+export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }) {
   const [active, setActive] = useState('home')
-  const [tabs, setTabs] = useState<Tab[]>([{ id: 'home', name: 'Home', href: '/workspace' }])
+  const [tabs, setTabs] = useState<Tab[]>([{ id: 'home', name: 'Home', href: '/workspace', kind: 'home' }])
   const [taskView, setTaskView] = useState<'today' | 'projects'>('today')
   const [tasks, setTasks] = useState<SimpleTask[]>([])
   const [nextTask, setNextTask] = useState('')
@@ -41,9 +43,45 @@ export default function ToolboxWorkspacePreview() {
   useEffect(() => { try { window.localStorage.setItem('lg-workspace-preview-tasks', JSON.stringify(tasks)) } catch { /* Optional. */ } }, [tasks])
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [messages, busy])
 
-  const open = (name: string, href: string) => {
-    setTabs(old => old.some(t => t.id === href) ? old : [...old, { id: href, name, href }])
+  const open = (name: string, href: string, kind: Tab['kind'] = 'module') => {
+    // A single tab per destination. All native content stays mounted when inactive.
+    setTabs(old => old.some(t => t.id === href) ? old : [...old, { id: href, name, href, kind }])
     setActive(href)
+  }
+  const normalizedPath = (tool: Tool) => {
+    if (!tool.tool_url) return null
+    try {
+      const url = new URL(tool.tool_url, typeof window === 'undefined' ? 'https://www.lgloantoolbox.com' : window.location.origin)
+      if (typeof window !== 'undefined' && url.origin !== window.location.origin) return null
+      if (!/^https?:$/.test(url.protocol)) return null
+      return url.pathname + url.search
+    } catch { return null }
+  }
+  const externalUrl = (tool: Tool) => {
+    try {
+      const url = new URL(tool.tool_url ?? '')
+      return /^https?:$/.test(url.protocol) ? url.href : null
+    } catch { return null }
+  }
+  const moduleCatalog = catalog.filter(t => t.tool_type === 'native' && t.category === 'Native Module')
+  const moduleLinks = [
+    ...fixedModules,
+    ...moduleCatalog.map(t => ({ name: t.name, href: normalizedPath(t) ?? t.tool_url ?? '' })).filter(t => t.href && !fixedModules.some(f => f.name.toLowerCase() === t.name.toLowerCase() || f.href === t.href)),
+  ]
+  const installedNativeTools = catalog.filter(t => t.tool_type === 'native' && t.category !== 'Native Module' && !fixedModules.some(f => f.name.toLowerCase() === t.name.toLowerCase() || (normalizedPath(t) ?? '') === f.href))
+  const installedExternal = catalog.filter(t => t.tool_type === 'external')
+  const hasNativeRoute = (href: string) => href === '/originator-engine' || href === '/realtor-partner-engine'
+  const safeInternalPath = (href: string) => {
+    try {
+      const u = new URL(href, typeof window === 'undefined' ? 'https://www.lgloantoolbox.com' : window.location.origin)
+      return (typeof window === 'undefined' || u.origin === window.location.origin) && /^https?:$/.test(u.protocol) ? u.pathname + u.search : null
+    } catch { return null }
+  }
+  const openNative = (name: string, href: string, kind: 'module' | 'tool') => {
+    const internal = safeInternalPath(href)
+    if (internal) open(name, internal, kind)
+    else if (href && /^https?:\/\//.test(href)) window.open(href, '_blank', 'noopener,noreferrer')
+    else setError('This item needs a valid launch URL in Admin.')
   }
   const close = (id: string) => {
     setTabs(old => old.filter(t => t.id !== id))
@@ -78,16 +116,19 @@ export default function ToolboxWorkspacePreview() {
     } catch(e) { setError(e instanceof Error ? e.message : 'Something went wrong') }
     finally { setBusy(false) }
   }
-  const activeTab = tabs.find(t => t.id === active)
   return <div className="flex min-h-[calc(100vh-73px)] bg-[#faf9f7] text-foreground">
     <aside className="hidden w-[232px] shrink-0 flex-col border-r border-[#e2ded8] bg-[#f2eee9] px-4 py-7 md:flex">
       <div className="px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Workspace</div>
       <button onClick={() => setActive('home')} className={'mt-3 w-full px-3 py-2.5 text-left text-[13px] '+(active==='home'?'bg-white font-semibold text-primary':'text-[#4f4b47] hover:bg-white/70')}>Home</button>
-      <div className="mt-9 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Native modules</div>
-      <div className="mt-3 space-y-1">{fixedModules.map(m => <button key={m.href} onClick={() => open(m.name,m.href)} className={'w-full px-3 py-2.5 text-left text-[12px] '+(active===m.href?'bg-white font-semibold text-primary':'text-[#4f4b47] hover:bg-white/70')}>{m.name}</button>)}</div>
-      <div className="mt-9 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Quick access</div>
-      <Link href="/library" className="mt-3 px-3 py-2 text-[12px] text-[#4f4b47] hover:text-primary">My saved tools ↗</Link>
-      <Link href="/marketplace" className="px-3 py-2 text-[12px] text-[#4f4b47] hover:text-primary">Marketplace ↗</Link>
+      <div className="mt-8 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Native modules</div>
+      <div className="mt-3 space-y-0.5">{moduleLinks.map(m => <button key={m.href} onClick={() => openNative(m.name,m.href,'module')} className={'w-full px-3 py-2.5 text-left text-[12px] '+(active===m.href?'bg-white font-semibold text-primary':'text-[#4f4b47] hover:bg-white/70')}>{m.name}</button>)}</div>
+      <div className="mt-7 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">External apps</div>
+      <div className="mt-2 space-y-0.5">{installedExternal.slice(0,5).map(t => externalUrl(t) ? <a key={t.id} href={externalUrl(t)!} target="_blank" rel="noopener noreferrer" className="block truncate px-3 py-2 text-[12px] text-[#4f4b47] hover:bg-white/70">{t.name} ↗</a> : null)}
+      <button onClick={() => open('All External Apps', 'directory:external', 'directory')} className="w-full px-3 py-2 text-left text-[11px] text-primary">All External Apps</button></div>
+      <div className="mt-7 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Tools</div>
+      <div className="mt-2 space-y-0.5">{installedNativeTools.slice(0,5).map(t => <button key={t.id} onClick={() => openNative(t.name,t.tool_url ?? '', 'tool')} className="block w-full truncate px-3 py-2 text-left text-[12px] text-[#4f4b47] hover:bg-white/70">{t.name}</button>)}
+      <button onClick={() => open('All Tools', 'directory:tools', 'directory')} className="w-full px-3 py-2 text-left text-[11px] text-primary">All Tools</button></div>
+      <Link href="/marketplace" className="mt-5 px-3 py-2 text-[12px] text-[#4f4b47] hover:text-primary">Marketplace ↗</Link>
       <div className="mt-auto border-t border-[#ddd6ce] pt-4"><Link href="/settings" className="px-3 text-[12px] text-[#4f4b47]">Settings</Link></div>
     </aside>
     <div className="min-w-0 flex-1">
@@ -95,9 +136,9 @@ export default function ToolboxWorkspacePreview() {
         {tabs.map(t => <div key={t.id} className={'flex shrink-0 items-center border-b-2 '+(active===t.id?'border-primary text-foreground':'border-transparent text-[#777]')}><button className="px-3 py-3 text-xs" onClick={()=>setActive(t.id)}>{t.name}</button>{t.id!=='home'&&<button aria-label={'Close '+t.name} onClick={()=>close(t.id)} className="pr-2 text-sm text-[#999] hover:text-primary">×</button>}</div>)}
       </nav>
       <div className="flex flex-wrap gap-2 border-b border-[#e9e5df] bg-white p-2 md:hidden">
-        {fixedModules.map(m=><button key={m.href} onClick={()=>open(m.name,m.href)} className="border border-[#e1dad3] px-2 py-1 text-[10px]">{m.name}</button>)}
+        {fixedModules.map(m=><button key={m.href} onClick={()=>openNative(m.name,m.href,'module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">{m.name}</button>)}
       </div>
-      {active==='home' ? <main className="mx-auto grid max-w-[1180px] gap-10 px-5 py-9 lg:grid-cols-[minmax(0,1fr)_286px] lg:px-9 lg:py-14">
+      <div style={{display:active==='home'?'block':'none'}}><main className="mx-auto grid max-w-[1180px] gap-10 px-5 py-9 lg:grid-cols-[minmax(0,1fr)_286px] lg:px-9 lg:py-14">
         <section className="flex min-h-[540px] flex-col">
           <div className="text-[11px] font-medium uppercase tracking-[.16em] text-primary">Toolbox AI</div>
           <h1 className="mt-5 text-[34px] font-medium tracking-[-1.2px] md:text-[43px]">What are we working on today?</h1>
@@ -117,7 +158,21 @@ export default function ToolboxWorkspacePreview() {
           <div className="mt-6 flex border-b border-[#dfd9d2]"><button onClick={()=>setTaskView('today')} className={'mr-5 pb-3 text-xs '+(taskView==='today'?'border-b-2 border-primary font-semibold':'text-muted-foreground')}>Today</button><button onClick={()=>setTaskView('projects')} className={'pb-3 text-xs '+(taskView==='projects'?'border-b-2 border-primary font-semibold':'text-muted-foreground')}>Projects</button></div>
           {taskView==='today'? <><div className="mt-4 space-y-1">{tasks.length===0&&<p className="py-6 text-xs leading-6 text-muted-foreground">Your list is clear. Add something you want to accomplish today.</p>}{tasks.map(t=><label key={t.id} className="flex items-start gap-3 border-b border-[#ece8e3] py-3 text-xs"><input type="checkbox" checked={t.done} onChange={e=>setTasks(old=>old.map(x=>x.id===t.id?{...x,done:e.target.checked}:x))} className="mt-0.5 accent-[#a26028]"/><span className={t.done?'flex-1 text-[#aaa] line-through':'flex-1'}>{t.title}</span><button onClick={e=>{e.preventDefault();setTasks(old=>old.filter(x=>x.id!==t.id))}} className="text-[#999]">×</button></label>)}</div><form onSubmit={e=>{e.preventDefault();addTask()}} className="mt-4 flex border-b border-[#d6cfc6]"><input value={nextTask} onChange={e=>setNextTask(e.target.value)} placeholder="Add a to-do…" className="min-w-0 flex-1 bg-transparent py-3 text-xs outline-none"/><button className="text-xl text-primary" type="submit">+</button></form><p className="mt-4 text-[10px] leading-5 text-[#999]">Preview tasks are stored in this browser only. AI cannot edit them yet.</p></>:<div className="mt-5"><p className="text-xs leading-6 text-muted-foreground">Project tracking will use your impact (1–10) + implementation speed (1–10) priority score, with separate Business and Personal projects.</p><p className="mt-4 text-[11px] text-primary">Project editing and AI task actions are planned for the next phase.</p></div>}
         </aside>
-      </main> : <main className="mx-auto max-w-3xl px-7 py-20"><div className="text-[11px] uppercase tracking-[.15em] text-primary">Native module</div><h1 className="mt-4">{activeTab?.name}</h1><p className="mt-5 text-sm leading-7 text-muted-foreground">This is a workspace-shell preview. The existing module remains unchanged. Full in-place module rendering will follow once the navigation design is approved.</p><Link href={activeTab?.href ?? '/library'} className="btn-primary mt-8">Open existing module ↗</Link></main>}
+      </main></div>
+      {tabs.filter(t => t.id !== 'home').map(tab => <div key={tab.id} style={{display:active===tab.id?'block':'none'}} className="min-w-0">
+        {tab.kind === 'directory' ? <main className="mx-auto max-w-4xl px-6 py-10">
+          <h1 className="mb-2">{tab.name}</h1>
+          <p className="mb-8 text-sm text-muted-foreground">Your saved items. Use the Marketplace to add more.</p>
+          <div className="divide-y divide-[#e3ddd6] border-t border-[#e3ddd6]">
+            {(tab.id === 'directory:external' ? installedExternal : installedNativeTools).map(t=><div key={t.id} className="flex items-center justify-between gap-4 py-4">
+              <div><strong className="text-sm">{t.name}</strong><p className="mt-1 text-xs text-muted-foreground">{t.description}</p></div>
+              {tab.id === 'directory:external' ? (externalUrl(t)?<a href={externalUrl(t)!} target="_blank" rel="noopener noreferrer" className="shrink-0 text-xs text-primary">Open ↗</a>:<span className="text-xs text-muted-foreground">Unavailable</span>):<button onClick={()=>openNative(t.name,t.tool_url ?? '', 'tool')} className="shrink-0 text-xs text-primary">Open →</button>}
+            </div>)}
+          </div>
+          <Link href="/marketplace" className="mt-8 inline-block text-sm text-primary underline">Browse Marketplace ↗</Link>
+        </main> : isInlineNativeModule(tab.href) ? <InlineNativeModule path={tab.href} /> : (tab.href === '/loan-pilot' || tab.href === '/post-close') ? <main className="mx-auto max-w-3xl px-7 py-20"><h1>{tab.name}</h1><p className="mt-4 text-sm text-muted-foreground">This native module is not yet connected to the Toolbox. The workspace is ready for it when the module is available.</p></main> : tab.href.startsWith('/') ? <main className="flex min-h-[75vh] flex-col"><div className="flex items-center justify-between border-b border-[#e2ded8] bg-[#faf9f7] px-5 py-3"><span className="text-xs text-muted-foreground">{tab.kind==='tool'?'Native tool':'Native module'}</span><a href={tab.href} target="_blank" rel="noopener noreferrer" className="text-xs text-primary">Open full page ↗</a></div><iframe title={tab.name} src={tab.href} className="min-h-[75vh] w-full flex-1 border-0" /></main> : null}
+      </div>)}
+
     </div>
   </div>
 }
