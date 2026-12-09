@@ -54,7 +54,20 @@ export async function GET(req:Request){
   db.from('toolbox_pipeline_activity').select('*').eq('workspace_id',access.workspaceId).order('created_at',{ascending:false}).limit(2000)
  ])
  if(loans.error||logs.error)return dbMissing(loans.error||logs.error)?schemaUnavailable():NextResponse.json({error:'Could not load pipeline'},{status:500})
- return NextResponse.json({workspaceId:access.workspaceId,role:access.role,loans:loans.data??[],activity:logs.data??[]},{headers:{'Cache-Control':'no-store'}})
+ const [ownedWorkspaces,membershipRows]=await Promise.all([
+  db.from('toolbox_team_workspaces').select('id,name').eq('owner_user_id',viewer.user.id),
+  db.from('toolbox_team_memberships').select('workspace_id,role,module_keys').eq('user_id',viewer.user.id)
+ ])
+ if(ownedWorkspaces.error||membershipRows.error)return NextResponse.json({error:'Could not load team contexts'},{status:500})
+ const memberships=(membershipRows.data??[]).filter(m=>m.module_keys?.includes('pipeline'))
+ const memberIds=memberships.map(m=>m.workspace_id)
+ const others=memberIds.length?await db.from('toolbox_team_workspaces').select('id,name').in('id',memberIds):{data:[],error:null}
+ if(others.error)return NextResponse.json({error:'Could not load teams'},{status:500})
+ const choices=[
+  ...(ownedWorkspaces.data??[]).map(w=>({...w,role:'owner'})),
+  ...(others.data??[]).filter(w=>!(ownedWorkspaces.data??[]).some(o=>o.id===w.id)).map(w=>({...w,role:memberships.find(m=>m.workspace_id===w.id)?.role??'viewer'}))
+ ]
+ return NextResponse.json({workspaceId:access.workspaceId,role:access.role,workspaces:choices,loans:loans.data??[],activity:logs.data??[]},{headers:{'Cache-Control':'no-store'}})
 }
 export async function POST(req:Request){
  const viewer=await getViewer()
