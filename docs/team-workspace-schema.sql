@@ -50,15 +50,11 @@ alter table public.toolbox_team_invitations enable row level security;
 revoke all on public.toolbox_lo_entitlements, public.toolbox_team_workspaces, public.toolbox_team_memberships, public.toolbox_team_invitations from anon, authenticated;
 grant select on public.toolbox_lo_entitlements, public.toolbox_team_workspaces, public.toolbox_team_memberships, public.toolbox_team_invitations to authenticated;
 create policy "LO can read own entitlement" on public.toolbox_lo_entitlements for select to authenticated using (user_id=(select auth.uid()));
-create policy "Owner or member reads workspaces" on public.toolbox_team_workspaces for select to authenticated using (
- owner_user_id=(select auth.uid()) or exists(select 1 from public.toolbox_team_memberships m where m.workspace_id=id and m.user_id=(select auth.uid()))
-);
-create policy "Owner or self reads memberships" on public.toolbox_team_memberships for select to authenticated using (
- user_id=(select auth.uid()) or exists(select 1 from public.toolbox_team_workspaces w where w.id=workspace_id and w.owner_user_id=(select auth.uid()))
-);
-create policy "Owner or invited email reads invitations" on public.toolbox_team_invitations for select to authenticated using (
- exists(select 1 from public.toolbox_team_workspaces w where w.id=workspace_id and w.owner_user_id=(select auth.uid()))
- or invitee_email=lower((select auth.jwt()->>'email'))
-);
--- Note: invitee-email RLS lets a signed-in email view invite metadata but acceptance
--- requires a separately verified email in the server API. Do not trust JWT email alone.
+-- No cross-table RLS references: prevents infinite RLS policy recursion.
+-- Team API uses a service client after verifying the acting user; browser is read-only.
+create policy "Owners read own workspace" on public.toolbox_team_workspaces
+ for select to authenticated using (owner_user_id=(select auth.uid()));
+create policy "Users read own membership" on public.toolbox_team_memberships
+ for select to authenticated using (user_id=(select auth.uid()));
+-- Invitation listing and acceptance are mediated by /api/team and verified email.
+-- Do not expose pending invitee email or unverified JWT email claims through browser RLS.
