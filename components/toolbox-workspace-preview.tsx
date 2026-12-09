@@ -5,7 +5,7 @@ import Link from 'next/link'
 import type { Tool } from '@/lib/types'
 import InlineNativeModule, { isInlineNativeModule } from '@/components/workspace-native-modules'
 
-type Tab = { id: string; name: string; href: string; kind: 'home' | 'module' | 'tool' | 'directory' | 'external' }
+type Tab = { id: string; name: string; href: string; kind: 'home' | 'module' | 'tool' | 'directory' }
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
 type SimpleTask = { id: number; title: string; done: boolean }
 type Project = { id: number; title: string; category: 'Business' | 'Personal'; impact: number; speed: number; done: boolean }
@@ -37,6 +37,9 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [includeData, setIncludeData] = useState(false)
+  const [favoriteIds, setFavoriteIds] = useState<string[] | null>(null)
+  const [directorySearch, setDirectorySearch] = useState('')
+  const initialToolRef = useRef(false)
   const bottom = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -59,11 +62,19 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
         )).slice(0, 100))
       }
     } catch { /* Preview browser storage is optional. */ }
+    try {
+      const savedFavorites = window.localStorage.getItem('lg-workspace-preview-favorites')
+      if (savedFavorites !== null) {
+        const parsed = JSON.parse(savedFavorites)
+        if (Array.isArray(parsed)) setFavoriteIds(parsed.filter(x=>typeof x==='string').slice(0,100))
+      }
+    } catch { /* Optional. */ }
     setHydrated(true)
   }, [])
   useEffect(() => { if(!hydrated)return;try { window.localStorage.setItem('lg-workspace-preview-tasks', JSON.stringify(tasks)) } catch { /* Optional. */ } }, [tasks, hydrated])
   useEffect(() => { if(!hydrated)return;try { window.localStorage.setItem('lg-workspace-preview-projects', JSON.stringify(projects)) } catch { /* Optional. */ } }, [projects, hydrated])
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [messages, busy])
+  useEffect(() => { if (!hydrated || favoriteIds===null) return; try { window.localStorage.setItem('lg-workspace-preview-favorites', JSON.stringify(favoriteIds)) } catch { /* Optional. */ } }, [favoriteIds, hydrated])
 
   const open = (name: string, href: string, kind: Tab['kind'] = 'module') => {
     // A single tab per destination. All native content stays mounted when inactive.
@@ -92,6 +103,8 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
   ]
   const installedNativeTools = catalog.filter(t => t.tool_type === 'native' && t.category !== 'Native Module' && !fixedModules.some(f => f.name.toLowerCase() === t.name.toLowerCase() || (normalizedPath(t) ?? '') === f.href))
   const installedExternal = catalog.filter(t => t.tool_type === 'external')
+  const pinnedNativeTools = favoriteIds === null ? installedNativeTools.slice(0,5) : installedNativeTools.filter(t=>favoriteIds.includes(t.id)).slice(0,5)
+  const pinnedExternalApps = favoriteIds === null ? installedExternal.slice(0,5) : installedExternal.filter(t=>favoriteIds.includes(t.id)).slice(0,5)
   const safeInternalPath = (href: string) => {
     try {
       const u = new URL(href, typeof window === 'undefined' ? 'https://www.lgloantoolbox.com' : window.location.origin)
@@ -111,8 +124,14 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
   }
   const openExternal = (tool: Tool) => {
     const url = externalUrl(tool)
-    if (url) open(tool.name, url, 'external')
+    if (url) window.open(url, '_blank', 'noopener,noreferrer')
     else setError('This app needs a valid HTTP(S) launch URL in Admin.')
+  }
+  const setPinned = (tool: Tool) => {
+    setFavoriteIds(previous => {
+      const base = previous ?? [...installedNativeTools.slice(0,5), ...installedExternal.slice(0,5)].map(t=>t.id)
+      return base.includes(tool.id) ? base.filter(id=>id!==tool.id) : [...base,tool.id]
+    })
   }
   const openNewWindow = (url: string) => {
     if (url.startsWith('directory:')) return
@@ -125,6 +144,15 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
       } catch { /* Never open an invalid URL. */ }
     }
   }
+  useEffect(() => {
+    if (initialToolRef.current || !hydrated) return
+    initialToolRef.current = true
+    const id = new URLSearchParams(window.location.search).get('tool')
+    const tool = catalog.find(t=>t.id===id && t.tool_type==='native')
+    if (tool?.tool_url) openNative(tool.name,tool.tool_url,tool.category==='Native Module'?'module':'tool')
+  // Initial link handling is deliberately one-time; installed catalog is fixed per page request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated])
   const close = (id: string) => {
     setTabs(old => old.filter(t => t.id !== id))
     if (active === id) setActive('home')
@@ -182,10 +210,10 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
       <div className="mt-8 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Native modules</div>
       <div className="mt-3 space-y-0.5">{moduleLinks.map(m => <button key={m.href} onClick={() => openNative(m.name,m.href,'module')} className={'w-full px-3 py-2.5 text-left text-[12px] '+(active===m.href?'bg-white font-semibold text-primary':'text-[#4f4b47] hover:bg-white/70')}>{m.name}</button>)}</div>
       <div className="mt-7 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">External apps</div>
-      <div className="mt-2 space-y-0.5">{installedExternal.slice(0,5).map(t => externalUrl(t) ? <button key={t.id} onClick={() => openExternal(t)} className="block w-full truncate px-3 py-2 text-left text-[12px] text-[#4f4b47] hover:bg-white/70">{t.name}</button> : null)}
+      <div className="mt-2 space-y-0.5">{pinnedExternalApps.map(t => externalUrl(t) ? <button key={t.id} onClick={() => openExternal(t)} className="block w-full truncate px-3 py-2 text-left text-[12px] text-[#4f4b47] hover:bg-white/70">{t.name}</button> : null)}
       <button onClick={() => open('All External Apps', 'directory:external', 'directory')} className="w-full px-3 py-2 text-left text-[11px] text-primary">All External Apps</button></div>
       <div className="mt-7 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Tools</div>
-      <div className="mt-2 space-y-0.5">{installedNativeTools.slice(0,5).map(t => <button key={t.id} onClick={() => openNative(t.name,t.tool_url ?? '', 'tool')} className="block w-full truncate px-3 py-2 text-left text-[12px] text-[#4f4b47] hover:bg-white/70">{t.name}</button>)}
+      <div className="mt-2 space-y-0.5">{pinnedNativeTools.map(t => <button key={t.id} onClick={() => openNative(t.name,t.tool_url ?? '', 'tool')} className="block w-full truncate px-3 py-2 text-left text-[12px] text-[#4f4b47] hover:bg-white/70">{t.name}</button>)}
       <button onClick={() => open('All Tools', 'directory:tools', 'directory')} className="w-full px-3 py-2 text-left text-[11px] text-primary">All Tools</button></div>
       <Link href="/marketplace" className="mt-5 px-3 py-2 text-[12px] text-[#4f4b47] hover:text-primary">Marketplace ↗</Link>
       <div className="mt-auto border-t border-[#ddd6ce] pt-4"><Link href="/settings" className="px-3 text-[12px] text-[#4f4b47]">Settings</Link></div>
@@ -241,15 +269,16 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
       {tabs.filter(t => t.id !== 'home').map(tab => <div key={tab.id} style={{display:active===tab.id?'block':'none'}} className="min-w-0">
         {tab.kind === 'directory' ? <main className="mx-auto max-w-4xl px-6 py-10">
           <h1 className="mb-2">{tab.name}</h1>
-          <p className="mb-8 text-sm text-muted-foreground">Your saved items. Use the Marketplace to add more.</p>
+          <p className="mb-5 text-sm text-muted-foreground">Your saved items. Pin up to five favorites per section in the sidebar, or find more in Marketplace.</p>
+          <input aria-label={'Search '+tab.name} value={active===tab.id?directorySearch:''} onChange={e=>setDirectorySearch(e.target.value)} placeholder="Search saved items…" className="mb-6 w-full border border-[#ddd7d0] bg-white px-3 py-2.5 text-sm outline-none focus:border-primary"/>
           <div className="divide-y divide-[#e3ddd6] border-t border-[#e3ddd6]">
-            {(tab.id === 'directory:external' ? installedExternal : installedNativeTools).map(t=><div key={t.id} className="flex items-center justify-between gap-4 py-4">
-              <div><strong className="text-sm">{t.name}</strong><p className="mt-1 text-xs text-muted-foreground">{t.description}</p></div>
-              {tab.id === 'directory:external' ? (externalUrl(t)?<div className="flex shrink-0 gap-3"><button onClick={()=>openExternal(t)} className="text-xs text-primary">Open here</button><a href={externalUrl(t)!} target="_blank" rel="noopener noreferrer" className="text-xs text-primary">New tab ↗</a></div>:<span className="text-xs text-muted-foreground">Unavailable</span>):<div className="flex shrink-0 gap-3"><button onClick={()=>openNative(t.name,t.tool_url ?? '', 'tool')} className="text-xs text-primary">Open here</button>{t.tool_url&&<button onClick={()=>openNewWindow(t.tool_url!)} className="text-xs text-primary">New tab ↗</button>}</div>}
+            {(tab.id === 'directory:external' ? installedExternal : installedNativeTools).filter(t=>(t.name+' '+(t.description??'')).toLowerCase().includes((active===tab.id?directorySearch:'').trim().toLowerCase())).map(t=><div key={t.id} className="flex items-center justify-between gap-4 py-4">
+              <div className="min-w-0 flex-1"><strong className="text-sm">{t.name}</strong><p className="mt-1 text-xs text-muted-foreground">{t.description}</p></div><button onClick={()=>setPinned(t)} title={favoriteIds===null ? 'Customize sidebar favorites' : favoriteIds.includes(t.id)?'Unpin from sidebar':'Pin to sidebar'} className="shrink-0 text-[11px] text-primary">{(favoriteIds??[...installedNativeTools.slice(0,5),...installedExternal.slice(0,5)].map(t=>t.id)).includes(t.id)?'★ Pinned':'☆ Pin'}</button>
+              {tab.id === 'directory:external' ? (externalUrl(t)?<a href={externalUrl(t)!} target="_blank" rel="noopener noreferrer" className="shrink-0 text-xs text-primary">Open ↗</a>:<span className="text-xs text-muted-foreground">Unavailable</span>):<div className="flex shrink-0 gap-3"><button onClick={()=>openNative(t.name,t.tool_url ?? '', 'tool')} className="text-xs text-primary">Open here</button>{t.tool_url&&<button onClick={()=>openNewWindow(t.tool_url!)} className="text-xs text-primary">New tab ↗</button>}</div>}
             </div>)}
           </div>
           <Link href="/marketplace" className="mt-8 inline-block text-sm text-primary underline">Browse Marketplace ↗</Link>
-        </main> : isInlineNativeModule(tab.href) ? <InlineNativeModule path={tab.href} /> : (tab.href === '/loan-pilot' || tab.href === '/post-close') ? <main className="mx-auto max-w-3xl px-7 py-20"><h1>{tab.name}</h1><p className="mt-4 text-sm text-muted-foreground">This native module is not yet connected to the Toolbox. The workspace is ready for it when the module is available.</p></main> : tab.kind==='external' || tab.href.startsWith('/') || /^https?:\/\//.test(tab.href) ? <main className="flex min-h-[75vh] flex-col"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2ded8] bg-[#faf9f7] px-5 py-3"><span className="text-xs text-muted-foreground">{tab.kind==='external'?'External application':tab.kind==='tool'?'Tool':'Native module'}</span><button onClick={()=>openNewWindow(tab.href)} className="text-xs text-primary">Open in new browser tab ↗</button></div>{tab.kind==='external'&&<p className="border-b border-[#e2ded8] bg-[#f6f0e8] px-5 py-2 text-xs text-[#69523f]">Testing embedded view. Some external websites prevent embedding or signing in here. If this page is blank or displays an error, use “Open in new browser tab.”</p>}<iframe title={tab.name} src={tab.href} referrerPolicy="strict-origin-when-cross-origin" className="min-h-[75vh] w-full flex-1 border-0" /></main> : null}
+        </main> : isInlineNativeModule(tab.href) ? <InlineNativeModule path={tab.href} /> : (tab.href === '/loan-pilot' || tab.href === '/post-close') ? <main className="mx-auto max-w-3xl px-7 py-20"><h1>{tab.name}</h1><p className="mt-4 text-sm text-muted-foreground">This native module is not yet connected to the Toolbox. The workspace is ready for it when the module is available.</p></main> : tab.href.startsWith('/') || /^https?:\/\//.test(tab.href) ? <main className="flex min-h-[75vh] flex-col"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2ded8] bg-[#faf9f7] px-5 py-3"><span className="text-xs text-muted-foreground">{tab.kind==='tool'?'Native tool':'Native module'}</span><button onClick={()=>openNewWindow(tab.href)} className="text-xs text-primary">Open in new browser tab ↗</button></div><iframe title={tab.name} src={tab.href} referrerPolicy="strict-origin-when-cross-origin" className="min-h-[75vh] w-full flex-1 border-0" /></main> : null}
       </div>)}
 
     </div>
