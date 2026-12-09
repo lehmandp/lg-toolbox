@@ -5,7 +5,7 @@ import Link from 'next/link'
 import type { Tool } from '@/lib/types'
 import InlineNativeModule, { isInlineNativeModule } from '@/components/workspace-native-modules'
 
-type Tab = { id: string; name: string; href: string; kind: 'home' | 'module' | 'tool' | 'directory' }
+type Tab = { id: string; name: string; href: string; kind: 'home' | 'module' | 'tool' | 'directory' | 'external' }
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
 type SimpleTask = { id: number; title: string; done: boolean }
 const fixedModules = [
@@ -70,7 +70,6 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
   ]
   const installedNativeTools = catalog.filter(t => t.tool_type === 'native' && t.category !== 'Native Module' && !fixedModules.some(f => f.name.toLowerCase() === t.name.toLowerCase() || (normalizedPath(t) ?? '') === f.href))
   const installedExternal = catalog.filter(t => t.tool_type === 'external')
-  const hasNativeRoute = (href: string) => href === '/originator-engine' || href === '/realtor-partner-engine'
   const safeInternalPath = (href: string) => {
     try {
       const u = new URL(href, typeof window === 'undefined' ? 'https://www.lgloantoolbox.com' : window.location.origin)
@@ -80,8 +79,29 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
   const openNative = (name: string, href: string, kind: 'module' | 'tool') => {
     const internal = safeInternalPath(href)
     if (internal) open(name, internal, kind)
-    else if (href && /^https?:\/\//.test(href)) window.open(href, '_blank', 'noopener,noreferrer')
-    else setError('This item needs a valid launch URL in Admin.')
+    else {
+      try {
+        const url = new URL(href)
+        if (/^https?:$/.test(url.protocol)) open(name, url.href, kind)
+        else setError('This item needs a valid HTTP(S) launch URL in Admin.')
+      } catch { setError('This item needs a valid launch URL in Admin.') }
+    }
+  }
+  const openExternal = (tool: Tool) => {
+    const url = externalUrl(tool)
+    if (url) open(tool.name, url, 'external')
+    else setError('This app needs a valid HTTP(S) launch URL in Admin.')
+  }
+  const openNewWindow = (url: string) => {
+    if (url.startsWith('directory:')) return
+    const resolved = safeInternalPath(url)
+    if (resolved) window.open(resolved, '_blank', 'noopener,noreferrer')
+    else {
+      try {
+        const parsed = new URL(url)
+        if (/^https?:$/.test(parsed.protocol)) window.open(parsed.href, '_blank', 'noopener,noreferrer')
+      } catch { /* Never open an invalid URL. */ }
+    }
   }
   const close = (id: string) => {
     setTabs(old => old.filter(t => t.id !== id))
@@ -123,7 +143,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
       <div className="mt-8 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Native modules</div>
       <div className="mt-3 space-y-0.5">{moduleLinks.map(m => <button key={m.href} onClick={() => openNative(m.name,m.href,'module')} className={'w-full px-3 py-2.5 text-left text-[12px] '+(active===m.href?'bg-white font-semibold text-primary':'text-[#4f4b47] hover:bg-white/70')}>{m.name}</button>)}</div>
       <div className="mt-7 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">External apps</div>
-      <div className="mt-2 space-y-0.5">{installedExternal.slice(0,5).map(t => externalUrl(t) ? <a key={t.id} href={externalUrl(t)!} target="_blank" rel="noopener noreferrer" className="block truncate px-3 py-2 text-[12px] text-[#4f4b47] hover:bg-white/70">{t.name} ↗</a> : null)}
+      <div className="mt-2 space-y-0.5">{installedExternal.slice(0,5).map(t => externalUrl(t) ? <button key={t.id} onClick={() => openExternal(t)} className="block w-full truncate px-3 py-2 text-left text-[12px] text-[#4f4b47] hover:bg-white/70">{t.name}</button> : null)}
       <button onClick={() => open('All External Apps', 'directory:external', 'directory')} className="w-full px-3 py-2 text-left text-[11px] text-primary">All External Apps</button></div>
       <div className="mt-7 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Tools</div>
       <div className="mt-2 space-y-0.5">{installedNativeTools.slice(0,5).map(t => <button key={t.id} onClick={() => openNative(t.name,t.tool_url ?? '', 'tool')} className="block w-full truncate px-3 py-2 text-left text-[12px] text-[#4f4b47] hover:bg-white/70">{t.name}</button>)}
@@ -133,7 +153,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
     </aside>
     <div className="min-w-0 flex-1">
       <nav aria-label="Workspace tabs" className="flex min-h-12 items-center gap-1 overflow-x-auto border-b border-[#e2ded8] bg-white px-3 md:px-6">
-        {tabs.map(t => <div key={t.id} className={'flex shrink-0 items-center border-b-2 '+(active===t.id?'border-primary text-foreground':'border-transparent text-[#777]')}><button className="px-3 py-3 text-xs" onClick={()=>setActive(t.id)}>{t.name}</button>{t.id!=='home'&&<button aria-label={'Close '+t.name} onClick={()=>close(t.id)} className="pr-2 text-sm text-[#999] hover:text-primary">×</button>}</div>)}
+        {tabs.map(t => <div key={t.id} className={'flex shrink-0 items-center border-b-2 '+(active===t.id?'border-primary text-foreground':'border-transparent text-[#777]')}><button className="px-3 py-3 text-xs" onClick={()=>setActive(t.id)}>{t.name}</button>{t.id!=='home' && t.kind!=='directory' && <button title={'Open '+t.name+' in new browser tab'} aria-label={'Open '+t.name+' in new browser tab'} onClick={()=>openNewWindow(t.href)} className="px-1 text-xs text-[#777] hover:text-primary">↗</button>}{t.id!=='home'&&<button aria-label={'Close '+t.name} onClick={()=>close(t.id)} className="pr-2 text-sm text-[#999] hover:text-primary">×</button>}</div>)}
       </nav>
       <div className="flex flex-wrap gap-2 border-b border-[#e9e5df] bg-white p-2 md:hidden">
         {fixedModules.map(m=><button key={m.href} onClick={()=>openNative(m.name,m.href,'module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">{m.name}</button>)}
@@ -166,11 +186,11 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
           <div className="divide-y divide-[#e3ddd6] border-t border-[#e3ddd6]">
             {(tab.id === 'directory:external' ? installedExternal : installedNativeTools).map(t=><div key={t.id} className="flex items-center justify-between gap-4 py-4">
               <div><strong className="text-sm">{t.name}</strong><p className="mt-1 text-xs text-muted-foreground">{t.description}</p></div>
-              {tab.id === 'directory:external' ? (externalUrl(t)?<a href={externalUrl(t)!} target="_blank" rel="noopener noreferrer" className="shrink-0 text-xs text-primary">Open ↗</a>:<span className="text-xs text-muted-foreground">Unavailable</span>):<button onClick={()=>openNative(t.name,t.tool_url ?? '', 'tool')} className="shrink-0 text-xs text-primary">Open →</button>}
+              {tab.id === 'directory:external' ? (externalUrl(t)?<div className="flex shrink-0 gap-3"><button onClick={()=>openExternal(t)} className="text-xs text-primary">Open here</button><a href={externalUrl(t)!} target="_blank" rel="noopener noreferrer" className="text-xs text-primary">New tab ↗</a></div>:<span className="text-xs text-muted-foreground">Unavailable</span>):<div className="flex shrink-0 gap-3"><button onClick={()=>openNative(t.name,t.tool_url ?? '', 'tool')} className="text-xs text-primary">Open here</button>{t.tool_url&&<button onClick={()=>openNewWindow(t.tool_url!)} className="text-xs text-primary">New tab ↗</button>}</div>}
             </div>)}
           </div>
           <Link href="/marketplace" className="mt-8 inline-block text-sm text-primary underline">Browse Marketplace ↗</Link>
-        </main> : isInlineNativeModule(tab.href) ? <InlineNativeModule path={tab.href} /> : (tab.href === '/loan-pilot' || tab.href === '/post-close') ? <main className="mx-auto max-w-3xl px-7 py-20"><h1>{tab.name}</h1><p className="mt-4 text-sm text-muted-foreground">This native module is not yet connected to the Toolbox. The workspace is ready for it when the module is available.</p></main> : tab.href.startsWith('/') ? <main className="flex min-h-[75vh] flex-col"><div className="flex items-center justify-between border-b border-[#e2ded8] bg-[#faf9f7] px-5 py-3"><span className="text-xs text-muted-foreground">{tab.kind==='tool'?'Native tool':'Native module'}</span><a href={tab.href} target="_blank" rel="noopener noreferrer" className="text-xs text-primary">Open full page ↗</a></div><iframe title={tab.name} src={tab.href} className="min-h-[75vh] w-full flex-1 border-0" /></main> : null}
+        </main> : isInlineNativeModule(tab.href) ? <InlineNativeModule path={tab.href} /> : (tab.href === '/loan-pilot' || tab.href === '/post-close') ? <main className="mx-auto max-w-3xl px-7 py-20"><h1>{tab.name}</h1><p className="mt-4 text-sm text-muted-foreground">This native module is not yet connected to the Toolbox. The workspace is ready for it when the module is available.</p></main> : tab.kind==='external' || tab.href.startsWith('/') || /^https?:\/\//.test(tab.href) ? <main className="flex min-h-[75vh] flex-col"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2ded8] bg-[#faf9f7] px-5 py-3"><span className="text-xs text-muted-foreground">{tab.kind==='external'?'External application':tab.kind==='tool'?'Tool':'Native module'}</span><button onClick={()=>openNewWindow(tab.href)} className="text-xs text-primary">Open in new browser tab ↗</button></div>{tab.kind==='external'&&<p className="border-b border-[#e2ded8] bg-[#f6f0e8] px-5 py-2 text-xs text-[#69523f]">Testing embedded view. Some external websites prevent embedding or signing in here. If this page is blank or displays an error, use “Open in new browser tab.”</p>}<iframe title={tab.name} src={tab.href} referrerPolicy="strict-origin-when-cross-origin" className="min-h-[75vh] w-full flex-1 border-0" /></main> : null}
       </div>)}
 
     </div>
