@@ -29,6 +29,8 @@ export default function PipelineManager(){
  const [selected,setSelected]=useState<Loan|null>(null)
  const [editing,setEditing]=useState<Loan|null>(null)
  const [meeting,setMeeting]=useState(false)
+ const [printReport,setPrintReport]=useState(false)
+ const [reportNotes,setReportNotes]=useState(true)
  const [view,setView]=useState<'pipeline'|'calendar'>('pipeline')
  const [calendarMonth,setCalendarMonth]=useState(()=>new Date().toISOString().slice(0,7))
  const [activityLog,setActivityLog]=useState<LogEntry[]>([])
@@ -48,6 +50,8 @@ export default function PipelineManager(){
  }
  const active=data.filter(l=>!closed.includes(l.status))
  const funded=data.filter(l=>l.status==='Funded')
+ const reportLoans=[...active].sort((a,b)=>(a.closing||'9999').localeCompare(b.closing||'9999'))
+ const latestLog=(id:string)=>activityLog.find(entry=>entry.loanId===id)
  const upcomingContingencies=active.filter(l=>l.contingencyRemoval).sort((a,b)=>a.contingencyRemoval.localeCompare(b.contingencyRemoval))
  const calendarEvents=useMemo(()=>data.flatMap(loan=>([
   {day:loan.closing,type:'Closing',loan,color:'bg-[#e8efe9] text-[#306747]'},
@@ -79,7 +83,7 @@ export default function PipelineManager(){
  return <div className="mx-auto max-w-[1280px] px-5 py-8 text-[#292621] lg:px-9">
   <div className="flex flex-wrap items-end justify-between gap-4">
    <div><div className="text-[11px] font-medium uppercase tracking-[.16em] text-[#a26028]">Native Module</div><h1 className="mt-2 text-3xl font-semibold tracking-tight">Pipeline Manager</h1><p className="mt-2 text-sm text-[#746f68]">Your pipeline, milestones, and weekly team review in one place.</p></div>
-   <div className="flex flex-wrap gap-2"><button onClick={()=>setMeeting(v=>!v)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">{meeting?'Exit Update':'Pipeline Update'}</button><button onClick={()=>setEditing({...blank})} className="bg-[#a26028] px-4 py-2.5 text-xs font-semibold text-white">+ Add Loan</button></div>
+   <div className="flex flex-wrap gap-2"><button onClick={()=>setPrintReport(true)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">Print Pipeline Report</button><button onClick={()=>setMeeting(v=>!v)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">{meeting?'Exit Update':'Pipeline Update'}</button><button onClick={()=>setEditing({...blank})} className="bg-[#a26028] px-4 py-2.5 text-xs font-semibold text-white">+ Add Loan</button></div>
   </div>
   <div role="status" className="mt-6 border-l-[3px] border-[#a26028] bg-[#f1eae2] px-4 py-3 text-xs leading-5 text-[#675440]"><strong>Interactive development preview.</strong> These are fictional examples. Edits and meeting notes are temporary and are not saved to Loan Pilot or Supabase. Please do not enter real borrower information yet.</div>
   <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -157,6 +161,35 @@ export default function PipelineManager(){
      </div>
      <div className="flex justify-end gap-3 border-t border-[#e7e0d8] bg-white px-6 py-4"><button type="button" onClick={()=>setEditing(null)} className="border border-[#d6cfc7] px-5 py-2.5 text-xs font-semibold">Cancel</button><button type="submit" className="bg-[#a26028] px-6 py-2.5 text-xs font-semibold text-white">Save Loan</button></div>
    </form>
+  </div>}
+  {printReport&&<div className="fixed inset-0 z-[80] overflow-auto bg-black/50 p-3 sm:p-6" onMouseDown={event=>{if(event.target===event.currentTarget)setPrintReport(false)}}>
+   <div className="mx-auto max-w-[1150px] bg-white shadow-xl">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e7e0d8] px-6 py-4 print:hidden">
+     <div><h2 className="text-base font-semibold">Pipeline Report Preview</h2><p className="mt-1 text-xs text-[#81766b]">Active loans only · Use landscape orientation for best results.</p></div>
+     <div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={reportNotes} onChange={e=>setReportNotes(e.target.checked)} className="accent-[#a26028]"/> Include latest activity note</label><button onClick={()=>window.print()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white">Print / Save PDF</button><button aria-label="Close print preview" onClick={()=>setPrintReport(false)} className="border border-[#ded6cc] px-3 py-2 text-xs">Close</button></div>
+    </div>
+    <section id="pipeline-print-report" className="bg-white px-7 py-7 text-[#28241f] sm:px-9">
+     <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#a26028] pb-4"><div><div className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#a26028]">LG Loan Toolbox</div><h1 className="mt-1 text-2xl font-semibold">Pipeline Report</h1><p className="mt-1 text-xs text-[#726a62]">Internal team review · Active files · Confidential</p></div><div className="text-right text-xs text-[#63594f]"><p><strong>Generated:</strong> {new Date().toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</p><p className="mt-1"><strong>Prepared by:</strong> {author}</p></div></div>
+     <div className="my-5 flex flex-wrap gap-7 text-xs"><div><span className="text-[#81776b]">Active loans</span><p className="mt-1 text-xl font-semibold">{active.length}</p></div><div><span className="text-[#81776b]">Pipeline volume</span><p className="mt-1 text-xl font-semibold">{money(active.reduce((total,l)=>total+l.amount,0))}</p></div><div><span className="text-[#81776b]">Clear to close</span><p className="mt-1 text-xl font-semibold">{active.filter(l=>l.status==='Clear to Close').length}</p></div></div>
+     <table className="w-full border-collapse text-left text-[10px]">
+      <thead><tr className="border-b border-[#b3a79b] bg-[#f6f2ed]">{['Borrower / Program','Amount','Status','Processor','Contingency','Lock Exp.','Closing','Milestones'].map(x=><th key={x} className="px-2 py-2 font-semibold">{x}</th>)}</tr></thead>
+      <tbody>{reportLoans.map(loan=><tr key={loan.id} className="border-b border-[#e5dfd7]"><td className="px-2 py-3 align-top"><strong>{loan.borrower}</strong><p className="mt-1 text-[#726a62]">{loan.loanType} · {loan.purpose}</p></td><td className="px-2 py-3 align-top">{money(loan.amount)}</td><td className="px-2 py-3 align-top">{loan.status}</td><td className="px-2 py-3 align-top">{loan.processor||'—'}</td><td className="px-2 py-3 align-top">{date(loan.contingencyRemoval)}</td><td className="px-2 py-3 align-top">{loan.locked?date(loan.lockExp):'Floating'}</td><td className="px-2 py-3 align-top">{date(loan.closing)}</td><td className="px-2 py-3 align-top">{steps.filter(([key])=>loan[key]).length} / {steps.length}</td></tr>)}
+      {!reportLoans.length&&<tr><td colSpan={8} className="py-7 text-center text-[#81776b]">No active loans to report.</td></tr>}</tbody>
+     </table>
+     {reportNotes&&<div className="mt-6"><h2 className="mb-3 border-b border-[#d8d0c7] pb-2 text-sm font-semibold">Most Recent Activity by Loan</h2><div className="space-y-3">{reportLoans.map(loan=>{const entry=latestLog(loan.id);return <div key={loan.id} className="break-inside-avoid border-b border-[#eee8e0] pb-3 text-[11px]"><strong>{loan.borrower}</strong>{entry?<><span className="ml-2 text-[#81776b]">{entry.author} · {new Date(entry.createdAt).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</span><p className="mt-1 whitespace-pre-wrap">{entry.content}</p></>:<p className="mt-1 text-[#81776b]">No activity logged.</p>}</div>})}</div></div>}
+     <p className="mt-7 border-t border-[#e5dfd7] pt-3 text-[10px] text-[#81776b]">Internal operational summary. Verify dates and file status before relying on this report. Development preview uses fictional data.</p>
+    </section>
+   </div>
+   <style jsx global>{`@media print {
+    @page { size: landscape; margin: 0.45in; }
+    body * { visibility: hidden !important; }
+    #pipeline-print-report, #pipeline-print-report * { visibility: visible !important; }
+    #pipeline-print-report { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; padding: 0 !important; box-shadow: none !important; }
+    #pipeline-print-report table { width: 100%; border-collapse: collapse; }
+    #pipeline-print-report thead { display: table-header-group; }
+    #pipeline-print-report tr { break-inside: avoid; }
+    #pipeline-print-report { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+   }`}</style>
   </div>}
   <div className="mt-6 flex flex-wrap justify-between gap-3 text-xs text-[#827b73]"><p>Adapted from Loan Pilot's core pipeline fields and weekly operations workflow.</p><Link href="/teams" className="text-[#a26028] underline">Manage team access →</Link></div>
  </div>
