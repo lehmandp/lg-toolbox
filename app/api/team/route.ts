@@ -51,11 +51,11 @@ export async function POST(request:Request){
  }
  if(body.action==='accept'){
   if(!uuid(body.invitationId)||!viewer.user.email||!viewer.user.email_confirmed_at)return NextResponse.json({error:'Verified email and valid invitation required'},{status:403})
-  const {data:invitation}=await db.from('toolbox_team_invitations').select('*').eq('id',body.invitationId).eq('status','pending').maybeSingle()
-  if(!invitation||invitation.invitee_email!==viewer.user.email.toLowerCase())return NextResponse.json({error:'Invitation not found'},{status:404})
-  const {error}=await db.from('toolbox_team_memberships').upsert({workspace_id:invitation.workspace_id,user_id:viewer.user.id,role:invitation.role,module_keys:invitation.module_keys},{onConflict:'workspace_id,user_id'})
+  // Database function locks the pending invite, verifies the confirmed email against
+  // auth.users, and grants membership atomically. Revoked invites cannot be accepted.
+  const {data:accepted,error}=await db.rpc('toolbox_accept_invitation',{p_invitation_id:body.invitationId,p_user_id:viewer.user.id})
   if(error)return NextResponse.json({error:'Could not accept invitation'},{status:500})
-  await db.from('toolbox_team_invitations').update({status:'accepted',accepted_by:viewer.user.id,accepted_at:new Date().toISOString()}).eq('id',invitation.id).eq('status','pending')
+  if(!accepted)return NextResponse.json({error:'Invitation is unavailable or has been revoked'},{status:404})
   return NextResponse.json({ok:true})
  }
  if(!isLo||!uuid(body.workspaceId))return NextResponse.json({error:'Loan Officer workspace access required'},{status:403})
