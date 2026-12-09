@@ -6,7 +6,7 @@ import LoanProgressReport from '@/components/loan-progress-report'
 
 type Status='Submitted'|'Conditionally Approved'|'Resubmitted'|'Clear to Close'|'Docs Out'|'Docs Signed'|'Funded'
 type LogEntry={id:string;loanId:string;author:string;createdAt:string;content:string}
-type Loan={id:string;borrower:string;amount:number;purpose:'Purchase'|'Refi';loanType:string;processor:string;status:Status;locked:boolean;lockExp:string;submitted:string;approval:string;closing:string;notes:string;contingencyRemoval:string;appraisalOrdered:boolean;appraisalReceived:boolean;titleOrdered:boolean;titleReceived:boolean;termiteReportReceived:boolean;termiteCompletionReceived:boolean;hazardInsuranceOrdered:boolean;hazardInsuranceComplete:boolean;fundedDate:string}
+type Loan={id:string;borrower:string;amount:number;purpose:'Purchase'|'Refi';loanType:string;processor:string;status:Status;locked:boolean;lockExp:string;submitted:string;approval:string;closing:string;notes:string;contingencyRemoval:string;appraisalOrdered:boolean;appraisalReceived:boolean;titleOrdered:boolean;titleReceived:boolean;termiteReportReceived:boolean;termiteCompletionReceived:boolean;hazardInsuranceOrdered:boolean;hazardInsuranceComplete:boolean;fundedDate:string;handoffComplete?:boolean;handoffAt?:string;handoffBy?:string;updatedAt?:string;updatedBy?:string}
 const statuses:Status[]=['Submitted','Conditionally Approved','Resubmitted','Clear to Close','Docs Out','Docs Signed','Funded']
 const closed=['Funded']
 const loansExample:Loan[]=[
@@ -33,13 +33,13 @@ export default function PipelineManager(){
  const [meeting,setMeeting]=useState(false)
  const [printReport,setPrintReport]=useState(false)
  const [reportCopied,setReportCopied]=useState(false)
- const [view,setView]=useState<'pipeline'|'calendar'>('pipeline')
+ const [view,setView]=useState<'pipeline'|'calendar'|'funded'>('pipeline')
  const [calendarMonth,setCalendarMonth]=useState(()=>new Date().toISOString().slice(0,7))
  const [activityLog,setActivityLog]=useState<LogEntry[]>([])
  const [drafts,setDrafts]=useState<Record<string,string>>({})
  const [author,setAuthor]=useState('Signed-in user')
  useEffect(()=>{let active=true;fetch('/api/pipeline/identity',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(x=>{if(active&&x?.name)setAuthor(x.name)}).catch(()=>{});return()=>{active=false}},[])
- function post(loanId:string){const content=(drafts[loanId]??'').trim();if(!content)return;setActivityLog(prev=>[{id:crypto.randomUUID(),loanId,content,author,createdAt:new Date().toISOString()},...prev]);setDrafts(prev=>({...prev,[loanId]:''}))}
+ function post(loanId:string){const content=(drafts[loanId]??'').trim();if(!content)return;const now=new Date().toISOString();setActivityLog(prev=>[{id:crypto.randomUUID(),loanId,content,author,createdAt:now},...prev]);setData(prev=>prev.map(l=>l.id===loanId?{...l,updatedAt:now,updatedBy:author}:l));setDrafts(prev=>({...prev,[loanId]:''}))}
  function renderLog(loanId:string){
   const entries=activityLog.filter(e=>e.loanId===loanId)
   return <div className="space-y-3"><h3 className="text-sm font-semibold">Activity Log</h3>
@@ -52,6 +52,15 @@ export default function PipelineManager(){
  }
  const active=data.filter(l=>!closed.includes(l.status))
  const funded=data.filter(l=>l.status==='Funded')
+ function markHandoff(id:string,complete:boolean){
+  setData(prev=>prev.map(l=>l.id===id?{...l,handoffComplete:complete,handoffAt:complete?new Date().toISOString():'',handoffBy:complete?author:'',updatedAt:new Date().toISOString(),updatedBy:author}:l))
+ }
+ const deadlineBadge=(value:string,label:string)=>{
+  if(!value)return <span className="text-[#82796f]">—</span>
+  const days=Math.ceil((new Date(value+'T12:00:00').getTime()-Date.now())/86400000)
+  return <span title={label} className={days<0?'font-semibold text-[#a13222]':days<=3?'font-semibold text-[#a86421]':'text-[#5b5146]'}>{date(value)}{days<0?' · Overdue':days<=3?' · Soon':''}</span>
+ }
+ const lastUpdate=(loan:Loan)=>loan.updatedAt?new Date(loan.updatedAt).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Not yet updated'
  const reportLoans=[...active].sort((a,b)=>(a.closing||'9999').localeCompare(b.closing||'9999'))
  const latestLog=(id:string)=>activityLog.find(entry=>entry.loanId===id)
  const upcomingContingencies=active.filter(l=>l.contingencyRemoval).sort((a,b)=>a.contingencyRemoval.localeCompare(b.contingencyRemoval))
@@ -91,8 +100,8 @@ export default function PipelineManager(){
  }
  function exportFunded(){
   if(!funded.length)return
-  const columns=['Borrower','Loan Amount','Loan Type','Purpose','Processor','Funded Date','Closing Date','Status','Appraisal Ordered','Appraisal Received','Title Ordered','Title Received','Termite Report Received','Termite Completion Received','Hazard Insurance Ordered','Hazard Insurance Complete']
-  const values=funded.map(l=>[l.borrower,l.amount,l.loanType,l.purpose,l.processor,l.fundedDate,l.closing,l.status,l.appraisalOrdered,l.appraisalReceived,l.titleOrdered,l.titleReceived,l.termiteReportReceived,l.termiteCompletionReceived,l.hazardInsuranceOrdered,l.hazardInsuranceComplete])
+  const columns=['Borrower','Loan Amount','Loan Type','Purpose','Processor','Funded Date','Closing Date','Status','Handoff Complete','Handoff By','Appraisal Ordered','Appraisal Received','Title Ordered','Title Received','Termite Report Received','Termite Completion Received','Hazard Insurance Ordered','Hazard Insurance Complete']
+  const values=funded.map(l=>[l.borrower,l.amount,l.loanType,l.purpose,l.processor,l.fundedDate,l.closing,l.status,!!l.handoffComplete,l.handoffBy??'',l.appraisalOrdered,l.appraisalReceived,l.titleOrdered,l.titleReceived,l.termiteReportReceived,l.termiteCompletionReceived,l.hazardInsuranceOrdered,l.hazardInsuranceComplete])
   const csv=[columns,...values].map(row=>row.map(csvCell).join(',')).join('\r\n')
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
   const anchor=document.createElement('a');anchor.href=url;anchor.download='pipeline-funded-handoff-demo.csv';document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)
@@ -100,8 +109,8 @@ export default function PipelineManager(){
  const shown=useMemo(()=>data.filter(l=>(includeClosed||!closed.includes(l.status))&&(status==='All'||l.status===status)&&[l.borrower,l.loanType,l.processor,l.notes].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>sortBy==='borrower'?a.borrower.localeCompare(b.borrower):sortBy==='amount'?b.amount-a.amount:(a.closing||'9999').localeCompare(b.closing||'9999')),[data,search,status,includeClosed,sortBy])
  function save(loan:Loan){
   if(!loan.borrower.trim()||!Number.isFinite(loan.amount)||loan.amount<0)return
-  if(loan.id)setData(d=>d.map(l=>l.id===loan.id?loan:l))
-  else setData(d=>[{...loan,id:'demo-'+Date.now()+'-'+Math.random().toString(36).slice(2,6)},...d])
+  if(loan.id)setData(d=>d.map(l=>l.id===loan.id?{...loan,updatedAt:new Date().toISOString(),updatedBy:author}:l))
+  else setData(d=>[{...loan,id:'demo-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),updatedAt:new Date().toISOString(),updatedBy:author},...d])
   setEditing(null);setSelected(null)
  }
  return <div className="mx-auto max-w-[1280px] px-5 py-8 text-[#292621] lg:px-9">
@@ -114,7 +123,7 @@ export default function PipelineManager(){
    {[{name:'Active Loans',value:String(active.length),sub:'Open pipeline'},{name:'Pipeline Volume',value:money(active.reduce((v,l)=>v+l.amount,0)),sub:'Active loan amounts'},{name:'Clear to Close',value:String(active.filter(l=>l.status==='Clear to Close').length),sub:'Ready for closing'},{name:'Needs Attention',value:String(active.filter(l=>l.status==='Conditionally Approved'||(!!l.contingencyRemoval&&l.contingencyRemoval<new Date().toISOString().slice(0,10)&&l.status!=='Clear to Close')).length),sub:'Conditions or dependencies'}].map(metric=><div key={metric.name} className="border border-[#e2dcd4] bg-white px-5 py-4"><div className="text-xs text-[#79726b]">{metric.name}</div><div className="mt-2 text-2xl font-semibold tracking-tight">{metric.value}</div><div className="mt-2 text-[11px] text-[#9a9085]">{metric.sub}</div></div>)}
   </div>
   <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border border-[#e2dcd4] bg-white px-4 py-4"><div><h2 className="text-sm font-semibold">Contingency Removal Tracking</h2><p className="mt-1 text-xs text-[#827b73]">{upcomingContingencies.length?upcomingContingencies.map(l=>l.borrower+': '+date(l.contingencyRemoval)).join('  ·  '):'Add contingency removal dates to monitor deadlines.'}</p></div><div className="flex items-center gap-2"><span className="text-xs text-[#81766b]">{funded.length} funded</span><button onClick={exportFunded} disabled={!funded.length} className="border border-[#a26028] px-3 py-2 text-xs font-medium text-[#a26028] disabled:opacity-40">Export Funded CSV</button></div></div>
-  <div className="mt-6 flex gap-1 border-b border-[#dfd8cf]"><button aria-pressed={view==='pipeline'} onClick={()=>setView('pipeline')} className={'px-5 py-3 text-xs font-semibold '+(view==='pipeline'?'border-b-2 border-[#a26028] text-[#a26028]':'text-[#756c64]')}>Pipeline</button><button aria-pressed={view==='calendar'} onClick={()=>setView('calendar')} className={'px-5 py-3 text-xs font-semibold '+(view==='calendar'?'border-b-2 border-[#a26028] text-[#a26028]':'text-[#756c64]')}>Calendar Tracker</button></div>
+  <div className="mt-6 flex gap-1 border-b border-[#dfd8cf]"><button aria-pressed={view==='pipeline'} onClick={()=>setView('pipeline')} className={'px-5 py-3 text-xs font-semibold '+(view==='pipeline'?'border-b-2 border-[#a26028] text-[#a26028]':'text-[#756c64]')}>Pipeline</button><button aria-pressed={view==='calendar'} onClick={()=>setView('calendar')} className={'px-5 py-3 text-xs font-semibold '+(view==='calendar'?'border-b-2 border-[#a26028] text-[#a26028]':'text-[#756c64]')}>Calendar Tracker</button><button aria-pressed={view==='funded'} onClick={()=>setView('funded')} className={'px-5 py-3 text-xs font-semibold '+(view==='funded'?'border-b-2 border-[#a26028] text-[#a26028]':'text-[#756c64]')}>Funded & Archive ({funded.length})</button></div>
   {view==='pipeline'&&<>
   <div className="mt-7 flex flex-wrap items-center gap-2">
    <input aria-label="Search pipeline" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search borrower, processor, notes…" className="min-w-[220px] flex-1 border border-[#ded6cc] bg-white px-3 py-2.5 text-xs outline-none focus:border-[#a26028]"/>
@@ -123,17 +132,22 @@ export default function PipelineManager(){
    <label className="flex items-center gap-2 px-2 text-xs text-[#726d67]"><input type="checkbox" checked={includeClosed} onChange={e=>setIncludeClosed(e.target.checked)} className="accent-[#a26028]"/> Show closed</label>
   </div>
   <div className="mt-4 overflow-x-auto border border-[#e2dcd4] bg-white"><table className="w-full min-w-[850px] border-collapse">
-   <thead className="bg-[#f3eee8] text-[10px] uppercase tracking-wide text-[#7d756c]"><tr>{['Borrower','Loan','Purpose','Processor','Status','Contingency','Steps','Closing',''].map(label=><th key={label} className="border-b border-[#e2dcd4] px-4 py-3 text-left font-semibold">{label}</th>)}</tr></thead>
+   <thead className="bg-[#f3eee8] text-[10px] uppercase tracking-wide text-[#7d756c]"><tr>{['Borrower','Loan','Purpose','Processor','Status','Contingency','Steps','Closing','Last Updated',''].map(label=><th key={label} className="border-b border-[#e2dcd4] px-4 py-3 text-left font-semibold">{label}</th>)}</tr></thead>
    <tbody>{shown.map(loan=><tr key={loan.id} className="hover:bg-[#fbf8f5]">
     <td className={td}><button onClick={()=>setSelected(loan)} className="font-semibold text-[#382d24] hover:text-[#a26028]">{loan.borrower}</button></td>
     <td className={td}><div className="font-semibold">{money(loan.amount)}</div><div className="mt-1 text-[#857d75]">{loan.loanType}</div></td>
     <td className={td}>{loan.purpose}</td><td className={td}>{loan.processor||'Unassigned'}</td>
     <td className={td}><span className={'inline-block px-2 py-1 text-[11px] '+(loan.status==='Clear to Close'?'bg-[#e6f1e9] text-[#306744]':loan.status==='Conditionally Approved'?'bg-[#f5eadb] text-[#91632d]':'bg-[#f1eee9] text-[#5f554a]')}>{loan.status}</span></td>
-    <td className={td}>{date(loan.contingencyRemoval)}</td><td className={td}><button onClick={()=>setSelected(loan)} className="text-[#7e7266] hover:text-[#a26028]">{steps.filter(([key])=>loan[key]).length}/{steps.length} done</button></td><td className={td}>{date(loan.closing)}</td>
+    <td className={td}>{deadlineBadge(loan.contingencyRemoval,'Contingency Removal')}</td><td className={td}><button onClick={()=>setSelected(loan)} className="text-[#7e7266] hover:text-[#a26028]">{steps.filter(([key])=>loan[key]).length}/{steps.length} done</button></td><td className={td}>{deadlineBadge(loan.closing,'Closing Date')}</td><td className={td}><div>{lastUpdate(loan)}</div><div className="mt-1 text-[#847a70]">{loan.updatedBy||'—'}</div></td>
     <td className={td}><button onClick={()=>setSelected(loan)} className="text-[#a26028]">Details →</button></td>
-   </tr>)}{shown.length===0&&<tr><td colSpan={9} className="px-5 py-12 text-center text-sm text-[#888078]">No loans match these filters.</td></tr>}</tbody>
+   </tr>)}{shown.length===0&&<tr><td colSpan={10} className="px-5 py-12 text-center text-sm text-[#888078]">No loans match these filters.</td></tr>}</tbody>
   </table></div>
   </>}
+  {view==='funded'&&<section className="mt-5 border border-[#e2dcd4] bg-white p-6">
+   <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Funded Handoff & Archive</h2><p className="mt-2 text-xs text-[#82796f]">Funded loans leave the active pipeline but remain available for historical production and LOA handoff.</p></div><button onClick={exportFunded} disabled={!funded.length} className="border border-[#a26028] px-4 py-2 text-xs font-semibold text-[#a26028] disabled:opacity-40">Export Funded CSV</button></div>
+   <div className="mt-5 overflow-x-auto"><table className="min-w-[700px] w-full text-left text-xs"><thead className="border-b border-[#e2dcd4] bg-[#f7f3ef]"><tr>{['Borrower','Loan Amount','Funded Date','Processor','Post-Close Handoff',''].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{funded.map(loan=><tr key={loan.id} className="border-b border-[#eee8e0]"><td className="px-3 py-4 font-semibold">{loan.borrower}</td><td className="px-3 py-4">{money(loan.amount)}</td><td className="px-3 py-4">{date(loan.fundedDate||loan.closing)}</td><td className="px-3 py-4">{loan.processor||'—'}</td><td className="px-3 py-4"><label className="flex items-center gap-2"><input type="checkbox" checked={!!loan.handoffComplete} onChange={e=>markHandoff(loan.id,e.target.checked)} className="accent-[#a26028]"/>Handoff complete</label>{loan.handoffComplete&&<p className="mt-1 text-[10px] text-[#81776b]">{loan.handoffBy} · {loan.handoffAt?new Date(loan.handoffAt).toLocaleString('en-US'):''}</p>}</td><td className="px-3 py-4"><button onClick={()=>setSelected(loan)} className="text-[#a26028]">View</button></td></tr>)}{!funded.length&&<tr><td colSpan={6} className="px-3 py-8 text-center text-[#81776b]">No funded loans yet. Set a loan status to Funded to move it here.</td></tr>}</tbody></table></div>
+   <div className="mt-5 border-t border-[#e9e1d8] pt-4 text-xs text-[#81776b]"><strong>Production summary:</strong> {funded.length} funded loans · {money(funded.reduce((sum,l)=>sum+l.amount,0))} total volume · {funded.filter(l=>l.handoffComplete).length} handoffs complete.</div>
+  </section>}
   {view==='calendar'&&<section className="mt-5 border border-[#e2dcd4] bg-white">
    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e8e2dc] px-5 py-4"><div><h2 className="text-lg font-semibold">{monthDate.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><p className="mt-1 text-xs text-[#81766b]">Dates update as you edit loans. Select an event to open its loan.</p></div><div className="flex gap-2"><button onClick={()=>changeMonth(-1)} aria-label="Previous month" className="border border-[#d8d0c7] px-4 py-2 text-sm">‹</button><button onClick={()=>setCalendarMonth(new Date().toISOString().slice(0,7))} className="border border-[#d8d0c7] px-3 py-2 text-xs">Today</button><button onClick={()=>changeMonth(1)} aria-label="Next month" className="border border-[#d8d0c7] px-4 py-2 text-sm">›</button></div></div>
    <div className="grid grid-cols-7 border-b border-[#e9e4de] bg-[#f7f3ef]">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=><div key={day} className="px-2 py-3 text-center text-[11px] font-semibold text-[#7f7469]">{day}</div>)}</div>
