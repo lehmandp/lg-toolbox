@@ -63,7 +63,7 @@ export async function POST(request:Request){
  if(!workspace)return NextResponse.json({error:'Workspace not found'},{status:403})
  if(body.action==='invite'){
   const email=body.email?.trim().toLowerCase()??''
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>254||!roles.includes(body.role as typeof roles[number])||!allowedModules(body.modules))return NextResponse.json({error:'Invalid email, role or module permissions'},{status:400})
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!roles.includes(body.role as typeof roles[number])||!allowedModules(body.modules))return NextResponse.json({error:'Invalid email, role or module permissions'},{status:400})
   if(email===viewer.user.email?.toLowerCase())return NextResponse.json({error:'You already own this workspace'},{status:400})
   const {error}=await db.from('toolbox_team_invitations').insert({workspace_id:workspace.id,invitee_email:email,role:body.role,module_keys:body.modules,invited_by:viewer.user.id})
   if(error)return NextResponse.json({error:'Could not create invitation (it may already be pending)'},{status:409})
