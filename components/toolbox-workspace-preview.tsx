@@ -216,6 +216,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
       <div className="mt-2 space-y-0.5">{pinnedNativeTools.map(t => <button key={t.id} onClick={() => openNative(t.name,t.tool_url ?? '', 'tool')} className="block w-full truncate px-3 py-2 text-left text-[12px] text-[#4f4b47] hover:bg-white/70">{t.name}</button>)}
       <button onClick={() => open('All Tools', 'directory:tools', 'directory')} className="w-full px-3 py-2 text-left text-[11px] text-primary">All Tools</button></div>
       <Link href="/marketplace" className="mt-5 px-3 py-2 text-[12px] text-[#4f4b47] hover:text-primary">Marketplace ↗</Link>
+      <Link href="/teams" className="px-3 py-2 text-[12px] text-[#4f4b47] hover:text-primary">My Teams ↗</Link>
       <div className="mt-auto border-t border-[#ddd6ce] pt-4"><Link href="/settings" className="px-3 text-[12px] text-[#4f4b47]">Settings</Link></div>
     </aside>
     <div className="min-w-0 flex-1">
