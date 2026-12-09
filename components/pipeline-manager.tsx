@@ -23,6 +23,12 @@ const csvCell=(value:unknown)=>'"'+String(value??'').replace(/^[=+@\-\t\r]/,"'")
 const td='border-b border-[#e8e1d8] px-4 py-4 text-left text-xs'
 export default function PipelineManager(){
  const [data,setData]=useState<Loan[]>(loansExample)
+ const [databaseReady,setDatabaseReady]=useState(false)
+ const [databaseMessage,setDatabaseMessage]=useState('Demo only — team database is not activated.')
+ const [workspaceId,setWorkspaceId]=useState('')
+ const [workspaceChoices,setWorkspaceChoices]=useState<{id:string;name:string;role:string}[]>([])
+ const [workspaceRole,setWorkspaceRole]=useState('owner')
+ const [saving,setSaving]=useState(false)
  const [search,setSearch]=useState('')
  const [status,setStatus]=useState('All')
  const [includeClosed,setIncludeClosed]=useState(false)
@@ -39,20 +45,61 @@ export default function PipelineManager(){
  const [drafts,setDrafts]=useState<Record<string,string>>({})
  const [author,setAuthor]=useState('Signed-in user')
  useEffect(()=>{let active=true;fetch('/api/pipeline/identity',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(x=>{if(active&&x?.name)setAuthor(x.name)}).catch(()=>{});return()=>{active=false}},[])
- function post(loanId:string){const content=(drafts[loanId]??'').trim();if(!content)return;const now=new Date().toISOString();setActivityLog(prev=>[{id:crypto.randomUUID(),loanId,content,author,createdAt:now},...prev]);setData(prev=>prev.map(l=>l.id===loanId?{...l,updatedAt:now,updatedBy:author}:l));setDrafts(prev=>({...prev,[loanId]:''}))}
+ const toLoan=(raw:Record<string,unknown>):Loan=>({
+ id:String(raw.id),borrower:String(raw.borrower??''),amount:Number(raw.amount??0),purpose:raw.purpose==='Refi'?'Refi':'Purchase',
+ loanType:String(raw.loan_type??'VA'),processor:String(raw.processor??''),status:statuses.includes(raw.status as Status)?raw.status as Status:'Submitted',
+ locked:!!raw.locked,lockExp:String(raw.lock_exp??''),submitted:String(raw.submitted??''),approval:String(raw.approval??''),
+ closing:String(raw.closing??''),contingencyRemoval:String(raw.contingency_removal??''),fundedDate:String(raw.funded_date??''),
+ appraisalOrdered:!!raw.appraisal_ordered,appraisalReceived:!!raw.appraisal_received,titleOrdered:!!raw.title_ordered,titleReceived:!!raw.title_received,
+ termiteReportReceived:!!raw.termite_report_received,termiteCompletionReceived:!!raw.termite_completion_received,hazardInsuranceOrdered:!!raw.hazard_insurance_ordered,
+ hazardInsuranceComplete:!!raw.hazard_insurance_complete,notes:String(raw.notes??''),handoffComplete:!!raw.handoff_complete,
+ handoffAt:String(raw.handoff_at??''),handoffBy:String(raw.handoff_by??''),updatedAt:String(raw.updated_at??''),updatedBy:String(raw.updated_by??'')
+ })
+ const serialize=(loan:Loan)=>({
+ borrower:loan.borrower,amount:loan.amount,purpose:loan.purpose,loan_type:loan.loanType,processor:loan.processor,status:loan.status,
+ locked:loan.locked,lock_exp:loan.lockExp||null,submitted:loan.submitted||null,approval:loan.approval||null,closing:loan.closing||null,
+ contingency_removal:loan.contingencyRemoval||null,funded_date:loan.fundedDate||null,notes:loan.notes,
+ appraisal_ordered:loan.appraisalOrdered,appraisal_received:loan.appraisalReceived,title_ordered:loan.titleOrdered,title_received:loan.titleReceived,
+ termite_report_received:loan.termiteReportReceived,termite_completion_received:loan.termiteCompletionReceived,
+ hazard_insurance_ordered:loan.hazardInsuranceOrdered,hazard_insurance_complete:loan.hazardInsuranceComplete
+ })
+ async function loadPipeline(targetId?:string){
+  try {
+   const response=await fetch('/api/pipeline'+(targetId?'?workspaceId='+encodeURIComponent(targetId):''),{cache:'no-store'})
+   const body=await response.json()
+   if(!response.ok){setDatabaseReady(false);setDatabaseMessage(body.error??'Pipeline database is not available.');setData(loansExample);setActivityLog([]);return}
+   setDatabaseReady(true);setDatabaseMessage('Shared team database connected');setWorkspaceId(body.workspaceId);setWorkspaceRole(body.role)
+   setWorkspaceChoices(Array.isArray(body.workspaces)?body.workspaces:[])
+   setData((body.loans??[]).map((l:Record<string,unknown>)=>toLoan(l)))
+   setActivityLog((body.activity??[]).map((e:Record<string,unknown>)=>({id:String(e.id),loanId:String(e.loan_id),author:String(e.author_name??'Team Member'),createdAt:String(e.created_at),content:String(e.content)})))
+  } catch {setDatabaseReady(false);setDatabaseMessage('Could not connect to team database. Demo mode only.');setData(loansExample)}
+ }
+ useEffect(()=>{void loadPipeline()},[])
+ async function persist(action:Record<string,unknown>){
+  const response=await fetch('/api/pipeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...action,workspaceId})})
+  const body=await response.json().catch(()=>({}))
+  if(!response.ok)throw Error(body.error??'Could not save changes.')
+ }
+
+ async function post(loanId:string){
+  const content=(drafts[loanId]??'').trim();if(!content||saving||workspaceRole==='viewer'&&databaseReady)return
+  if(databaseReady){try{setSaving(true);await persist({action:'note',loanId,content});await loadPipeline(workspaceId);setDrafts(prev=>({...prev,[loanId]:''}))}catch(e){setDatabaseMessage(e instanceof Error?e.message:'Could not post note.')}finally{setSaving(false)}return}
+  const now=new Date().toISOString();setActivityLog(prev=>[{id:crypto.randomUUID(),loanId,content,author,createdAt:now},...prev]);setData(prev=>prev.map(l=>l.id===loanId?{...l,updatedAt:now,updatedBy:author}:l));setDrafts(prev=>({...prev,[loanId]:''}))
+ }
  function renderLog(loanId:string){
   const entries=activityLog.filter(e=>e.loanId===loanId)
   return <div className="space-y-3"><h3 className="text-sm font-semibold">Activity Log</h3>
-   <form onSubmit={event=>{event.preventDefault();post(loanId)}} className="space-y-2">
+   <form onSubmit={event=>{event.preventDefault();void post(loanId)}} className="space-y-2">
     <label className="block text-xs text-[#6f665d]">Add meeting or file review note<textarea rows={3} maxLength={4000} value={drafts[loanId]??''} onChange={event=>setDrafts(p=>({...p,[loanId]:event.target.value}))} placeholder="Enter your file update. The newest posted note appears on the printable pipeline report…" className={'mt-2 '+input}/></label>
-    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[11px] text-[#81776c]">Signed in as {author} · timestamp added automatically</span><button type="submit" disabled={!(drafts[loanId]??'').trim()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">Post note</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[11px] text-[#81776c]">Signed in as {author} · timestamp added automatically</span><button type="submit" disabled={saving||databaseReady&&workspaceRole==='viewer'||!(drafts[loanId]??'').trim()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">Post note</button></div>
    </form>
    <div className="divide-y divide-[#e8e0d7] border-t border-[#e8e0d7]">{entries.map(entry=><article key={entry.id} className="py-3"><div className="flex flex-wrap justify-between gap-2 text-[11px]"><strong className="text-[#5d4530]">{entry.author}</strong><time dateTime={entry.createdAt} className="text-[#81776c]">{new Date(entry.createdAt).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</time></div><p className="mt-2 whitespace-pre-wrap text-xs leading-5">{entry.content}</p></article>)}{!entries.length&&<p className="py-4 text-xs text-[#81776c]">No notes posted yet. Add an update before generating the report.</p>}</div>
   </div>
  }
  const active=data.filter(l=>!closed.includes(l.status))
  const funded=data.filter(l=>l.status==='Funded')
- function markHandoff(id:string,complete:boolean){
+ async function markHandoff(id:string,complete:boolean){
+  if(databaseReady){try{await persist({action:'handoff',loanId:id,complete});await loadPipeline(workspaceId)}catch(e){setDatabaseMessage(e instanceof Error?e.message:'Could not update handoff.')}return}
   setData(prev=>prev.map(l=>l.id===id?{...l,handoffComplete:complete,handoffAt:complete?new Date().toISOString():'',handoffBy:complete?author:'',updatedAt:new Date().toISOString(),updatedBy:author}:l))
  }
  const deadlineBadge=(value:string,label:string)=>{
@@ -107,8 +154,13 @@ export default function PipelineManager(){
   const anchor=document.createElement('a');anchor.href=url;anchor.download='pipeline-funded-handoff-demo.csv';document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)
  }
  const shown=useMemo(()=>data.filter(l=>(includeClosed||!closed.includes(l.status))&&(status==='All'||l.status===status)&&[l.borrower,l.loanType,l.processor,l.notes].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>sortBy==='borrower'?a.borrower.localeCompare(b.borrower):sortBy==='amount'?b.amount-a.amount:(a.closing||'9999').localeCompare(b.closing||'9999')),[data,search,status,includeClosed,sortBy])
- function save(loan:Loan){
-  if(!loan.borrower.trim()||!Number.isFinite(loan.amount)||loan.amount<0)return
+ async function save(loan:Loan){
+  if(!loan.borrower.trim()||!Number.isFinite(loan.amount)||loan.amount<0||saving)return
+  if(databaseReady){
+   try{setSaving(true);await persist({action:'save',loanId:loan.id||undefined,loan:serialize(loan)});await loadPipeline(workspaceId);setEditing(null);setSelected(null)}
+   catch(e){setDatabaseMessage(e instanceof Error?e.message:'Could not save loan.')}finally{setSaving(false)}
+   return
+  }
   if(loan.id)setData(d=>d.map(l=>l.id===loan.id?{...loan,updatedAt:new Date().toISOString(),updatedBy:author}:l))
   else setData(d=>[{...loan,id:'demo-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),updatedAt:new Date().toISOString(),updatedBy:author},...d])
   setEditing(null);setSelected(null)
@@ -116,9 +168,10 @@ export default function PipelineManager(){
  return <div className="mx-auto max-w-[1280px] px-5 py-8 text-[#292621] lg:px-9">
   <div className="flex flex-wrap items-end justify-between gap-4">
    <div><div className="text-[11px] font-medium uppercase tracking-[.16em] text-[#a26028]">Native Module</div><h1 className="mt-2 text-3xl font-semibold tracking-tight">Pipeline Manager</h1><p className="mt-2 text-sm text-[#746f68]">Your pipeline, milestones, and weekly team review in one place.</p></div>
-   <div className="flex flex-wrap gap-2"><button onClick={()=>setPrintReport(true)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">Print Pipeline Report</button><button onClick={()=>setMeeting(v=>!v)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">{meeting?'Exit Update':'Pipeline Update'}</button><button onClick={()=>setEditing({...blank})} className="bg-[#a26028] px-4 py-2.5 text-xs font-semibold text-white">+ Add Loan</button></div>
+   <div className="flex flex-wrap gap-2"><button onClick={()=>setPrintReport(true)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">Print Pipeline Report</button><button onClick={()=>setMeeting(v=>!v)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">{meeting?'Exit Update':'Pipeline Update'}</button><button disabled={saving||databaseReady&&workspaceRole==='viewer'} onClick={()=>setEditing({...blank})} className="bg-[#a26028] px-4 py-2.5 text-xs font-semibold text-white">+ Add Loan</button></div>
   </div>
-  <div role="status" className="mt-6 border-l-[3px] border-[#a26028] bg-[#f1eae2] px-4 py-3 text-xs leading-5 text-[#675440]"><strong>Interactive development preview.</strong> These are fictional examples. Edits and meeting notes are temporary and are not saved to Loan Pilot or Supabase. Please do not enter real borrower information yet.</div>
+  {workspaceChoices.length>1&&<label className="mt-5 flex items-center gap-2 text-xs font-medium">Team Workspace <select value={workspaceId} onChange={e=>void loadPipeline(e.target.value)} className="border border-[#ded6cc] bg-white px-3 py-2">{workspaceChoices.map(workspace=><option key={workspace.id} value={workspace.id}>{workspace.name} ({workspace.role})</option>)}</select></label>}
+  <div role="status" className="mt-6 border-l-[3px] border-[#a26028] bg-[#f1eae2] px-4 py-3 text-xs leading-5 text-[#675440]"><strong>{databaseReady?'Shared Pipeline Connected':'Interactive Development Preview'}</strong> {databaseReady?'Changes are saved to your authorized workspace. ':databaseMessage+' These are fictional examples. Changes are temporary. Do not enter real borrower information yet.'}</div>
   <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
    {[{name:'Active Loans',value:String(active.length),sub:'Open pipeline'},{name:'Pipeline Volume',value:money(active.reduce((v,l)=>v+l.amount,0)),sub:'Active loan amounts'},{name:'Clear to Close',value:String(active.filter(l=>l.status==='Clear to Close').length),sub:'Ready for closing'},{name:'Needs Attention',value:String(active.filter(l=>l.status==='Conditionally Approved'||(!!l.contingencyRemoval&&l.contingencyRemoval<new Date().toISOString().slice(0,10)&&l.status!=='Clear to Close')).length),sub:'Conditions or dependencies'}].map(metric=><div key={metric.name} className="border border-[#e2dcd4] bg-white px-5 py-4"><div className="text-xs text-[#79726b]">{metric.name}</div><div className="mt-2 text-2xl font-semibold tracking-tight">{metric.value}</div><div className="mt-2 text-[11px] text-[#9a9085]">{metric.sub}</div></div>)}
   </div>
@@ -145,7 +198,7 @@ export default function PipelineManager(){
   </>}
   {view==='funded'&&<section className="mt-5 border border-[#e2dcd4] bg-white p-6">
    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Funded Handoff & Archive</h2><p className="mt-2 text-xs text-[#82796f]">Funded loans leave the active pipeline but remain available for historical production and LOA handoff.</p></div><button onClick={exportFunded} disabled={!funded.length} className="border border-[#a26028] px-4 py-2 text-xs font-semibold text-[#a26028] disabled:opacity-40">Export Funded CSV</button></div>
-   <div className="mt-5 overflow-x-auto"><table className="min-w-[700px] w-full text-left text-xs"><thead className="border-b border-[#e2dcd4] bg-[#f7f3ef]"><tr>{['Borrower','Loan Amount','Funded Date','Processor','Post-Close Handoff',''].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{funded.map(loan=><tr key={loan.id} className="border-b border-[#eee8e0]"><td className="px-3 py-4 font-semibold">{loan.borrower}</td><td className="px-3 py-4">{money(loan.amount)}</td><td className="px-3 py-4">{date(loan.fundedDate||loan.closing)}</td><td className="px-3 py-4">{loan.processor||'—'}</td><td className="px-3 py-4"><label className="flex items-center gap-2"><input type="checkbox" checked={!!loan.handoffComplete} onChange={e=>markHandoff(loan.id,e.target.checked)} className="accent-[#a26028]"/>Handoff complete</label>{loan.handoffComplete&&<p className="mt-1 text-[10px] text-[#81776b]">{loan.handoffBy} · {loan.handoffAt?new Date(loan.handoffAt).toLocaleString('en-US'):''}</p>}</td><td className="px-3 py-4"><button onClick={()=>setSelected(loan)} className="text-[#a26028]">View</button></td></tr>)}{!funded.length&&<tr><td colSpan={6} className="px-3 py-8 text-center text-[#81776b]">No funded loans yet. Set a loan status to Funded to move it here.</td></tr>}</tbody></table></div>
+   <div className="mt-5 overflow-x-auto"><table className="min-w-[700px] w-full text-left text-xs"><thead className="border-b border-[#e2dcd4] bg-[#f7f3ef]"><tr>{['Borrower','Loan Amount','Funded Date','Processor','Post-Close Handoff',''].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{funded.map(loan=><tr key={loan.id} className="border-b border-[#eee8e0]"><td className="px-3 py-4 font-semibold">{loan.borrower}</td><td className="px-3 py-4">{money(loan.amount)}</td><td className="px-3 py-4">{date(loan.fundedDate||loan.closing)}</td><td className="px-3 py-4">{loan.processor||'—'}</td><td className="px-3 py-4"><label className="flex items-center gap-2"><input type="checkbox" checked={!!loan.handoffComplete} onChange={e=>void markHandoff(loan.id,e.target.checked)} className="accent-[#a26028]"/>Handoff complete</label>{loan.handoffComplete&&<p className="mt-1 text-[10px] text-[#81776b]">{loan.handoffBy} · {loan.handoffAt?new Date(loan.handoffAt).toLocaleString('en-US'):''}</p>}</td><td className="px-3 py-4"><button onClick={()=>setSelected(loan)} className="text-[#a26028]">View</button></td></tr>)}{!funded.length&&<tr><td colSpan={6} className="px-3 py-8 text-center text-[#81776b]">No funded loans yet. Set a loan status to Funded to move it here.</td></tr>}</tbody></table></div>
    <div className="mt-5 border-t border-[#e9e1d8] pt-4 text-xs text-[#81776b]"><strong>Production summary:</strong> {funded.length} funded loans · {money(funded.reduce((sum,l)=>sum+l.amount,0))} total volume · {funded.filter(l=>l.handoffComplete).length} handoffs complete.</div>
   </section>}
   {view==='calendar'&&<section className="mt-5 border border-[#e2dcd4] bg-white">
@@ -160,7 +213,7 @@ export default function PipelineManager(){
   </section>}
   {selected&&<div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null)}}><div role="dialog" aria-modal="true" aria-label="Loan details" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto bg-white p-6 shadow-xl"><div className="flex justify-between gap-3"><div><p className="text-[11px] uppercase tracking-wide text-[#a26028]">Loan detail</p><h2 className="mt-2 text-xl font-semibold">{selected.borrower}</h2></div><button aria-label="Close details" onClick={()=>setSelected(null)} className="text-xl text-[#71695f]">×</button></div><div className="mt-5 grid gap-3 text-xs sm:grid-cols-2">{[['Amount',money(selected.amount)],['Type',selected.loanType+' · '+selected.purpose],['Processor',selected.processor||'Unassigned'],['Status',selected.status],['Rate lock',selected.locked?'Locked':'Floating'],['Lock expiration',date(selected.lockExp)],['Submitted',date(selected.submitted)],['Conditional approval',date(selected.approval)],['Estimated close',date(selected.closing)],['Contingency removal',date(selected.contingencyRemoval)],['Funded date',date(selected.fundedDate)]].map(([label,value])=><div key={label} className="border-b border-[#e6e0d9] py-2"><div className="text-[#81786e]">{label}</div><div className="mt-1 font-medium">{value}</div></div>)}</div><div className="mt-5"><h3 className="mb-3 text-sm font-semibold">Key Milestones</h3><div className="grid gap-2 sm:grid-cols-2">{steps.map(([key,label])=><label key={key} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={selected[key]} onChange={e=>{const updated={...selected,[key]:e.target.checked};setSelected(updated);setData(d=>d.map(l=>l.id===updated.id?updated:l))}} className="accent-[#a26028]"/>{label}</label>)}</div></div><div className="mt-6 border-t border-[#e6dfd7] pt-5">{renderLog(selected.id)}</div><div className="mt-5 border-t border-[#e8e1d9] pt-4"><p className="text-[11px] font-semibold text-[#81776c]">General File Notes</p><p className="mt-2 whitespace-pre-wrap text-xs">{selected.notes||'No general notes.'}</p></div><div className="mt-5 flex justify-end gap-2"><button onClick={()=>setSelected(null)} className="border border-[#d5cfc7] px-4 py-2 text-xs">Close</button><button onClick={()=>{setAgentReport(selected);setSelected(null)}} className="border border-[#a26028] px-4 py-2 text-xs font-semibold text-[#a26028]">Agent Progress Report</button><button onClick={()=>{setEditing({...selected});setSelected(null)}} className="bg-[#a26028] px-4 py-2 text-xs text-white">Edit loan</button></div></div></div>}
   {editing&&<div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-3 sm:p-5" onMouseDown={e=>{if(e.target===e.currentTarget)setEditing(null)}}>
-   <form onSubmit={e=>{e.preventDefault();save(editing)}} role="dialog" aria-modal="true" aria-label={editing.id?'Edit loan':'Add loan'} className="flex max-h-[92vh] w-full max-w-[760px] flex-col overflow-hidden bg-[#fcfaf8] shadow-2xl">
+   <form onSubmit={e=>{e.preventDefault();void save(editing)}} role="dialog" aria-modal="true" aria-label={editing.id?'Edit loan':'Add loan'} className="flex max-h-[92vh] w-full max-w-[760px] flex-col overflow-hidden bg-[#fcfaf8] shadow-2xl">
      <div className="flex items-start justify-between gap-4 border-b border-[#e7e0d8] bg-white px-6 py-5">
        <div><p className="text-[10px] font-semibold uppercase tracking-[.15em] text-[#a26028]">Pipeline Manager</p><h2 className="mt-1 text-xl font-semibold">{editing.id?'Edit Loan':'Add New Loan'}</h2><p className="mt-1 text-xs text-[#847c72]">Organize loan details, critical dates, and milestones.</p></div>
        <button type="button" aria-label="Close loan editor" onClick={()=>setEditing(null)} className="px-2 text-2xl text-[#6d655d]">×</button>
@@ -197,7 +250,7 @@ export default function PipelineManager(){
        </section>
        <p className="text-xs text-[#a26028]">Preview only — changes reset when you refresh. Do not enter actual borrower data.</p>
      </div>
-     <div className="flex justify-end gap-3 border-t border-[#e7e0d8] bg-white px-6 py-4"><button type="button" onClick={()=>setEditing(null)} className="border border-[#d6cfc7] px-5 py-2.5 text-xs font-semibold">Cancel</button><button type="submit" className="bg-[#a26028] px-6 py-2.5 text-xs font-semibold text-white">Save Loan</button></div>
+     <div className="flex justify-end gap-3 border-t border-[#e7e0d8] bg-white px-6 py-4"><button type="button" onClick={()=>setEditing(null)} className="border border-[#d6cfc7] px-5 py-2.5 text-xs font-semibold">Cancel</button><button disabled={saving} type="submit" className="bg-[#a26028] px-6 py-2.5 text-xs font-semibold text-white disabled:opacity-50">{saving?'Saving…':'Save Loan'}</button></div>
    </form>
   </div>}
   {agentReport&&<LoanProgressReport loan={data.find(loan=>loan.id===agentReport.id)??agentReport} onClose={()=>setAgentReport(null)}/>}
