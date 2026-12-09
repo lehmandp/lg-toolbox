@@ -2,6 +2,8 @@ import { redirect } from 'next/navigation'
 import Header from '@/components/header'
 import ToolboxWorkspacePreview from '@/components/toolbox-workspace-preview'
 import { getViewer } from '@/lib/auth'
+import { createClient, createAdminClient } from '@/lib/supabase/server'
+import type { Tool } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,8 +11,24 @@ export default async function WorkspacePreviewPage() {
   const viewer = await getViewer()
   if (!viewer) redirect('/login?next=/workspace')
 
+  const db = await createClient()
+  const { data: saved, error: savedError } = await db.from('user_tools')
+    .select('tool_id')
+    .eq('user_id', viewer.user.id)
+  if (savedError) console.error('[workspace] Saved tools unavailable:', savedError.message)
+
+  const ids = (saved ?? []).map(item => item.tool_id)
+  let items: Tool[] = []
+  if (ids.length > 0) {
+    const { data, error } = await createAdminClient()
+      .from('tools').select('*').in('id', ids).eq('published', true)
+      .order('display_order', { ascending: true })
+    if (error) console.error('[workspace] Published catalog unavailable:', error.message)
+    else items = (data ?? []) as Tool[]
+  }
+
   return <div className="min-h-screen">
     <Header isAdmin={viewer.isAdmin} />
-    <ToolboxWorkspacePreview />
+    <ToolboxWorkspacePreview catalog={items} />
   </div>
 }
