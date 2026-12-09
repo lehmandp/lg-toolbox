@@ -44,7 +44,13 @@ export default function ToolCard({ tool, variant, signedIn }: Props) {
     try {
       if (!tool.tool_url) throw new Error('This tool has no launch address yet.')
 
-      window.open(tool.tool_url, '_blank', 'noopener,noreferrer')
+      if (native) {
+        window.location.assign('/workspace?tool=' + encodeURIComponent(tool.id))
+      } else {
+        const destination = new URL(tool.tool_url)
+        if (!/^https?:$/.test(destination.protocol)) throw new Error('External tool requires an HTTP(S) address.')
+        window.open(destination.href, '_blank', 'noopener,noreferrer')
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not launch this tool.')
     } finally {
@@ -111,7 +117,7 @@ export default function ToolCard({ tool, variant, signedIn }: Props) {
             className="group cursor-pointer border-b border-primary pb-px text-xs font-semibold text-primary transition-all duration-150 hover:translate-x-0.5 hover:border-b-2 hover:font-extrabold hover:text-[#7e471e] disabled:cursor-wait disabled:opacity-60"
           >
             <span className="inline-block transition-transform duration-150 group-hover:translate-x-0.5">
-              {busy ? 'Opening…' : native ? 'Open Tool ↗' : 'Launch Tool ↗'}
+              {busy ? 'Opening…' : native ? 'Open in Toolbox →' : 'Open new tab ↗'}
             </span>
           </button>
         ) : tool.inLibrary ? (
