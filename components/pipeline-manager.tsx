@@ -30,7 +30,7 @@ export default function PipelineManager(){
  const [editing,setEditing]=useState<Loan|null>(null)
  const [meeting,setMeeting]=useState(false)
  const [printReport,setPrintReport]=useState(false)
- const [reportNotes,setReportNotes]=useState(true)
+ const [reportCopied,setReportCopied]=useState(false)
  const [view,setView]=useState<'pipeline'|'calendar'>('pipeline')
  const [calendarMonth,setCalendarMonth]=useState(()=>new Date().toISOString().slice(0,7))
  const [activityLog,setActivityLog]=useState<LogEntry[]>([])
@@ -42,10 +42,10 @@ export default function PipelineManager(){
   const entries=activityLog.filter(e=>e.loanId===loanId)
   return <div className="space-y-3"><h3 className="text-sm font-semibold">Activity Log</h3>
    <form onSubmit={event=>{event.preventDefault();post(loanId)}} className="space-y-2">
-    <label className="block text-xs text-[#6f665d]">Add meeting or file review note<textarea rows={3} maxLength={4000} value={drafts[loanId]??''} onChange={event=>setDrafts(p=>({...p,[loanId]:event.target.value}))} placeholder="Enter file updates, outstanding conditions, or meeting discussion…" className={'mt-2 '+input}/></label>
+    <label className="block text-xs text-[#6f665d]">Add meeting or file review note<textarea rows={3} maxLength={4000} value={drafts[loanId]??''} onChange={event=>setDrafts(p=>({...p,[loanId]:event.target.value}))} placeholder="Enter your file update. The newest posted note appears on the printable pipeline report…" className={'mt-2 '+input}/></label>
     <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[11px] text-[#81776c]">Signed in as {author} · timestamp added automatically</span><button type="submit" disabled={!(drafts[loanId]??'').trim()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">Post note</button></div>
    </form>
-   <div className="divide-y divide-[#e8e0d7] border-t border-[#e8e0d7]">{entries.map(entry=><article key={entry.id} className="py-3"><div className="flex flex-wrap justify-between gap-2 text-[11px]"><strong className="text-[#5d4530]">{entry.author}</strong><time dateTime={entry.createdAt} className="text-[#81776c]">{new Date(entry.createdAt).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</time></div><p className="mt-2 whitespace-pre-wrap text-xs leading-5">{entry.content}</p></article>)}{!entries.length&&<p className="py-4 text-xs text-[#81776c]">No notes posted yet.</p>}</div>
+   <div className="divide-y divide-[#e8e0d7] border-t border-[#e8e0d7]">{entries.map(entry=><article key={entry.id} className="py-3"><div className="flex flex-wrap justify-between gap-2 text-[11px]"><strong className="text-[#5d4530]">{entry.author}</strong><time dateTime={entry.createdAt} className="text-[#81776c]">{new Date(entry.createdAt).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</time></div><p className="mt-2 whitespace-pre-wrap text-xs leading-5">{entry.content}</p></article>)}{!entries.length&&<p className="py-4 text-xs text-[#81776c]">No notes posted yet. Add an update before generating the report.</p>}</div>
   </div>
  }
  const active=data.filter(l=>!closed.includes(l.status))
@@ -65,6 +65,28 @@ export default function PipelineManager(){
  const gridStart=new Date(monthDate.getFullYear(),monthDate.getMonth(),1-monthDate.getDay(),12)
  const calendarDays=Array.from({length:42},(_,i)=>{const d=new Date(gridStart);d.setDate(gridStart.getDate()+i);return {date:d.toISOString().slice(0,10),current:d.getMonth()===monthDate.getMonth(),number:d.getDate()}})
  function changeMonth(amount:number){const d=new Date(monthDate.getFullYear(),monthDate.getMonth()+amount,1,12);setCalendarMonth(d.toISOString().slice(0,7))}
+ async function copyReport(){
+  const lines=[
+   'PIPELINE REPORT — INTERNAL / CONFIDENTIAL',
+   'Prepared: '+new Date().toLocaleString('en-US'),
+   'Active Loans: '+active.length+' | Pipeline Volume: '+money(active.reduce((sum,loan)=>sum+loan.amount,0)),
+   '',
+   ...reportLoans.flatMap(loan=>{
+    const latest=latestLog(loan.id)
+    return [
+     loan.borrower+' | '+loan.loanType+' '+loan.purpose+' | '+money(loan.amount),
+     'Status: '+loan.status+' | Processor: '+(loan.processor||'Unassigned'),
+     'Contingency Removal: '+date(loan.contingencyRemoval)+' | Closing: '+date(loan.closing)+' | Rate Lock Expiration: '+(loan.locked?date(loan.lockExp):'Floating'),
+     'Milestones: '+steps.filter(([key])=>loan[key]).length+'/'+steps.length,
+     'Latest note: '+(latest?latest.content:'No update recorded.'),
+     latest?'Updated by '+latest.author+' · '+new Date(latest.createdAt).toLocaleString('en-US'):'',
+     ''
+    ]
+   })
+  ]
+  try{await navigator.clipboard.writeText(lines.join('\n'));setReportCopied(true)}
+  catch{setReportCopied(false)}
+ }
  function exportFunded(){
   if(!funded.length)return
   const columns=['Borrower','Loan Amount','Loan Type','Purpose','Processor','Funded Date','Closing Date','Status','Appraisal Ordered','Appraisal Received','Title Ordered','Title Received','Termite Report Received','Termite Completion Received','Hazard Insurance Ordered','Hazard Insurance Complete']
@@ -166,7 +188,7 @@ export default function PipelineManager(){
    <div className="mx-auto max-w-[1150px] bg-white shadow-xl">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e7e0d8] px-6 py-4 print:hidden">
      <div><h2 className="text-base font-semibold">Pipeline Report Preview</h2><p className="mt-1 text-xs text-[#81766b]">Active loans only · Use landscape orientation for best results.</p></div>
-     <div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={reportNotes} onChange={e=>setReportNotes(e.target.checked)} className="accent-[#a26028]"/> Include latest activity note</label><button onClick={()=>window.print()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white">Print / Save PDF</button><button aria-label="Close print preview" onClick={()=>setPrintReport(false)} className="border border-[#ded6cc] px-3 py-2 text-xs">Close</button></div>
+     <div className="flex flex-wrap items-center gap-3"><button onClick={()=>void copyReport()} className="border border-[#a26028] px-4 py-2 text-xs font-semibold text-[#a26028]">{reportCopied?'Copied to Clipboard':'Copy Report for Email'}</button><button onClick={()=>window.print()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white">Print / Save PDF</button><button aria-label="Close print preview" onClick={()=>setPrintReport(false)} className="border border-[#ded6cc] px-3 py-2 text-xs">Close</button></div>
     </div>
     <section id="pipeline-print-report" className="bg-white px-7 py-7 text-[#28241f] sm:px-9">
      <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#a26028] pb-4"><div><div className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#a26028]">LG Loan Toolbox</div><h1 className="mt-1 text-2xl font-semibold">Pipeline Report</h1><p className="mt-1 text-xs text-[#726a62]">Internal team review · Active files · Confidential</p></div><div className="text-right text-xs text-[#63594f]"><p><strong>Generated:</strong> {new Date().toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</p><p className="mt-1"><strong>Prepared by:</strong> {author}</p></div></div>
@@ -176,8 +198,8 @@ export default function PipelineManager(){
       <tbody>{reportLoans.map(loan=><tr key={loan.id} className="border-b border-[#e5dfd7]"><td className="px-2 py-3 align-top"><strong>{loan.borrower}</strong><p className="mt-1 text-[#726a62]">{loan.loanType} · {loan.purpose}</p></td><td className="px-2 py-3 align-top">{money(loan.amount)}</td><td className="px-2 py-3 align-top">{loan.status}</td><td className="px-2 py-3 align-top">{loan.processor||'—'}</td><td className="px-2 py-3 align-top">{date(loan.contingencyRemoval)}</td><td className="px-2 py-3 align-top">{loan.locked?date(loan.lockExp):'Floating'}</td><td className="px-2 py-3 align-top">{date(loan.closing)}</td><td className="px-2 py-3 align-top">{steps.filter(([key])=>loan[key]).length} / {steps.length}</td></tr>)}
       {!reportLoans.length&&<tr><td colSpan={8} className="py-7 text-center text-[#81776b]">No active loans to report.</td></tr>}</tbody>
      </table>
-     {reportNotes&&<div className="mt-6"><h2 className="mb-3 border-b border-[#d8d0c7] pb-2 text-sm font-semibold">Most Recent Activity by Loan</h2><div className="space-y-3">{reportLoans.map(loan=>{const entry=latestLog(loan.id);return <div key={loan.id} className="break-inside-avoid border-b border-[#eee8e0] pb-3 text-[11px]"><strong>{loan.borrower}</strong>{entry?<><span className="ml-2 text-[#81776b]">{entry.author} · {new Date(entry.createdAt).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</span><p className="mt-1 whitespace-pre-wrap">{entry.content}</p></>:<p className="mt-1 text-[#81776b]">No activity logged.</p>}</div>})}</div></div>}
-     <p className="mt-7 border-t border-[#e5dfd7] pt-3 text-[10px] text-[#81776b]">Internal operational summary. Verify dates and file status before relying on this report. Development preview uses fictional data.</p>
+     <div className="mt-6"><h2 className="mb-3 border-b border-[#d8d0c7] pb-2 text-sm font-semibold">Latest Posted Note by Loan</h2><div className="space-y-3">{reportLoans.map(loan=>{const entry=latestLog(loan.id);return <div key={loan.id} className="break-inside-avoid border-b border-[#eee8e0] pb-3 text-[11px]"><strong>{loan.borrower}</strong>{entry?<><span className="ml-2 text-[#81776b]">{entry.author} · {new Date(entry.createdAt).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</span><p className="mt-1 whitespace-pre-wrap">{entry.content}</p></>:<p className="mt-1 text-[#81776b]">No activity logged.</p>}</div>})}</div></div>
+     <p className="mt-7 border-t border-[#e5dfd7] pt-3 text-[10px] text-[#81776b]">Internal team report. Latest posted notes may contain confidential file details; review before emailing outside the team. Development preview uses fictional data.</p>
     </section>
    </div>
    <style jsx global>{`@media print {
