@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { Tool, ToolType } from '@/lib/types'
 
 const CATEGORIES = [
+  'Native Module',
   'Calculator',
   'Business Planning',
   'Qualification',
