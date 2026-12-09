@@ -1,0 +1,98 @@
+import { NextResponse } from 'next/server'
+import { getViewer } from '@/lib/auth'
+import { createAdminClient } from '@/lib/supabase/server'
+
+const schemaUnavailable=()=>NextResponse.json({error:'Team and pipeline database setup has not been activated.',setupRequired:true},{status:503})
+const statuses=['Submitted','Conditionally Approved','Resubmitted','Clear to Close','Docs Out','Docs Signed','Funded']
+const flags=['appraisal_ordered','appraisal_received','title_ordered','title_received','termite_report_received','termite_completion_received','hazard_insurance_ordered','hazard_insurance_complete','locked'] as const
+const dates=['lock_exp','submitted','approval','closing','contingency_removal','funded_date'] as const
+const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+const text=(x:unknown,max:number)=>typeof x==='string'&&x.length<=max?x:null
+const date=(value:unknown)=>value===null||value===''?null:typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T12:00:00Z'))?value:undefined
+const dbMissing=(error:{code?:string}|null)=>error?.code==='42P01'||error?.code==='PGRST205'||error?.code==='PGRST116'
+type Access={workspaceId:string;owner:boolean;role:string}
+async function resolveAccess(db:ReturnType<typeof createAdminClient>,userId:string,requested:unknown):Promise<Access|null|'missing'>{
+ if(requested!==undefined&&requested!==null&&!uuid(requested))return null
+ if(requested){
+  const {data:workspace,error}=await db.from('toolbox_team_workspaces').select('id,owner_user_id').eq('id',requested).maybeSingle()
+  if(error)return dbMissing(error)?'missing':null
+  if(workspace?.owner_user_id===userId)return {workspaceId:workspace.id,owner:true,role:'owner'}
+  const {data:membership,error:memberError}=await db.from('toolbox_team_memberships').select('role,module_keys').eq('workspace_id',requested).eq('user_id',userId).maybeSingle()
+  if(memberError)return dbMissing(memberError)?'missing':null
+  if(!membership?.module_keys?.includes('pipeline'))return null
+  return {workspaceId:requested as string,owner:false,role:membership.role}
+ }
+ const {data:owned,error}=await db.from('toolbox_team_workspaces').select('id').eq('owner_user_id',userId).maybeSingle()
+ if(error)return dbMissing(error)?'missing':null
+ if(owned)return {workspaceId:owned.id,owner:true,role:'owner'}
+ const {data:members,error:memberError}=await db.from('toolbox_team_memberships').select('workspace_id,role,module_keys').eq('user_id',userId).order('created_at',{ascending:true})
+ if(memberError)return dbMissing(memberError)?'missing':null
+ const allowed=(members??[]).find(m=>m.module_keys?.includes('pipeline'))
+ return allowed?{workspaceId:allowed.workspace_id,owner:false,role:allowed.role}:null
+}
+function parseLoan(raw:unknown):Record<string,unknown>|null{
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null
+ const o=raw as Record<string,unknown>
+ const borrower=text(o.borrower,120)?.trim(),loanType=text(o.loan_type,60),purpose=o.purpose,processor=text(o.processor,120),status=o.status,notes=text(o.notes,2500)
+ const amount=Number(o.amount)
+ if(!borrower||!loanType||!['Purchase','Refi'].includes(String(purpose))||!statuses.includes(String(status))||processor===null||notes===null||!Number.isFinite(amount)||amount<0||amount>999999999999)return null
+ const output:Record<string,unknown>={borrower,amount,loan_type:loanType,purpose,processor,status,notes}
+ for(const field of flags){if(typeof o[field]!=='boolean')return null;output[field]=o[field]}
+ for(const field of dates){const parsed=date(o[field]);if(parsed===undefined)return null;output[field]=parsed}
+ return output
+}
+export async function GET(req:Request){
+ const viewer=await getViewer()
+ if(!viewer)return NextResponse.json({error:'Sign in required'},{status:401})
+ const url=new URL(req.url),requested=url.searchParams.get('workspaceId')
+ const db=createAdminClient()
+ const access=await resolveAccess(db,viewer.user.id,requested)
+ if(access==='missing')return schemaUnavailable()
+ if(!access)return NextResponse.json({error:'No authorized pipeline workspace. Create or join a team in My Teams.',needsTeam:true},{status:403})
+ const [loans,logs]=await Promise.all([
+  db.from('toolbox_pipeline_loans').select('*').eq('workspace_id',access.workspaceId).order('created_at',{ascending:false}).limit(500),
+  db.from('toolbox_pipeline_activity').select('*').eq('workspace_id',access.workspaceId).order('created_at',{ascending:false}).limit(2000)
+ ])
+ if(loans.error||logs.error)return dbMissing(loans.error||logs.error)?schemaUnavailable():NextResponse.json({error:'Could not load pipeline'},{status:500})
+ return NextResponse.json({workspaceId:access.workspaceId,role:access.role,loans:loans.data??[],activity:logs.data??[]},{headers:{'Cache-Control':'no-store'}})
+}
+export async function POST(req:Request){
+ const viewer=await getViewer()
+ if(!viewer)return NextResponse.json({error:'Sign in required'},{status:401})
+ const body=await req.json().catch(()=>null)
+ if(!body||typeof body!=='object'||Array.isArray(body))return NextResponse.json({error:'Invalid request'},{status:400})
+ const db=createAdminClient(),access=await resolveAccess(db,viewer.user.id,body.workspaceId)
+ if(access==='missing')return schemaUnavailable()
+ if(!access)return NextResponse.json({error:'No authorized pipeline workspace'},{status:403})
+ if(!access.owner&&access.role==='viewer')return NextResponse.json({error:'View-only access'},{status:403})
+ const now=new Date().toISOString()
+ if(body.action==='save'){
+  const parsed=parseLoan(body.loan)
+  if(!parsed)return NextResponse.json({error:'Invalid loan fields'},{status:400})
+  if(body.loanId){
+   if(!uuid(body.loanId))return NextResponse.json({error:'Invalid loan ID'},{status:400})
+   const {data,error}=await db.from('toolbox_pipeline_loans').update({...parsed,updated_by:viewer.user.id,updated_at:now}).eq('workspace_id',access.workspaceId).eq('id',body.loanId).select('id').maybeSingle()
+   if(error)return NextResponse.json({error:'Could not update loan'},{status:500})
+   return data?NextResponse.json({ok:true}):NextResponse.json({error:'Loan not found'},{status:404})
+  }
+  const {error}=await db.from('toolbox_pipeline_loans').insert({...parsed,workspace_id:access.workspaceId,created_by:viewer.user.id,updated_by:viewer.user.id,updated_at:now})
+  if(error)return NextResponse.json({error:'Could not create loan'},{status:500})
+  return NextResponse.json({ok:true})
+ }
+ if(body.action==='note'){
+  if(!uuid(body.loanId)||typeof body.content!=='string'||!body.content.trim()||body.content.trim().length>4000)return NextResponse.json({error:'Invalid note'},{status:400})
+  const {data:loan}=await db.from('toolbox_pipeline_loans').select('id').eq('workspace_id',access.workspaceId).eq('id',body.loanId).maybeSingle()
+  if(!loan)return NextResponse.json({error:'Loan not found'},{status:404})
+  const {error}=await db.from('toolbox_pipeline_activity').insert({workspace_id:access.workspaceId,loan_id:loan.id,author_user_id:viewer.user.id,author_name:viewer.user.email||'Team Member',content:body.content.trim(),created_at:now})
+  if(error)return NextResponse.json({error:'Could not post note'},{status:500})
+  await db.from('toolbox_pipeline_loans').update({updated_by:viewer.user.id,updated_at:now}).eq('id',loan.id).eq('workspace_id',access.workspaceId)
+  return NextResponse.json({ok:true})
+ }
+ if(body.action==='handoff'){
+  if(!uuid(body.loanId)||typeof body.complete!=='boolean')return NextResponse.json({error:'Invalid handoff'},{status:400})
+  const {data,error}=await db.from('toolbox_pipeline_loans').update({handoff_complete:body.complete,handoff_by:body.complete?viewer.user.id:null,handoff_at:body.complete?now:null,updated_by:viewer.user.id,updated_at:now}).eq('id',body.loanId).eq('workspace_id',access.workspaceId).eq('status','Funded').select('id').maybeSingle()
+  if(error)return NextResponse.json({error:'Could not update handoff'},{status:500})
+  return data?NextResponse.json({ok:true}):NextResponse.json({error:'Funded loan not found'},{status:404})
+ }
+ return NextResponse.json({error:'Unknown action'},{status:400})
+}
