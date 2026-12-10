@@ -6,16 +6,10 @@ import type { Tool } from '@/lib/types'
 import InlineNativeModule, { isInlineNativeModule } from '@/components/workspace-native-modules'
 import TasksModule from '@/components/tasks-module'
 import AIWorkspace from '@/components/ai-workspace'
+import {marketplaceSection} from '@/lib/marketplace-kind'
 import MarketplaceWorkspace from '@/components/marketplace-workspace'
 
 type Tab = { id: string; name: string; href: string; kind: 'home' | 'module' | 'tool' | 'directory' }
-const fixedModules = [
-  { name: 'Originator Engine', href: '/originator-engine' },
-  { name: 'Realtor Partner Engine', href: '/realtor-partner-engine' },
-  { name: 'Pipeline Manager', href: '/loan-pilot' },
-  { name: 'Post-Close Process', href: '/post-close' },
-]
-
 export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }) {
   const [active, setActive] = useState('home')
   const [tabs, setTabs] = useState<Tab[]>([{ id: 'home', name: 'Toolbox AI', href: '/workspace', kind: 'home' }])
@@ -60,12 +54,10 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
       return /^https?:$/.test(url.protocol) ? url.href : null
     } catch { return null }
   }
-  const moduleCatalog = installedTools.filter(t => t.tool_type === 'native' && t.category === 'Native Module')
-  const moduleLinks = [
-    ...fixedModules,
-    ...moduleCatalog.map(t => ({ name: t.name, href: normalizedPath(t) ?? t.tool_url ?? '' })).filter(t => t.href && !fixedModules.some(f => f.name.toLowerCase() === t.name.toLowerCase() || f.href === t.href)),
-  ]
-  const installedNativeTools = installedTools.filter(t => t.tool_type === 'native' && t.category !== 'Native Module' && !fixedModules.some(f => f.name.toLowerCase() === t.name.toLowerCase() || (normalizedPath(t) ?? '') === f.href))
+  const moduleLinks = installedTools.filter(t=>marketplaceSection(t)==='modules')
+    .map(t=>({name:t.name,href:normalizedPath(t)??t.tool_url??''}))
+    .filter(m=>Boolean(m.href))
+  const installedNativeTools = installedTools.filter(t => marketplaceSection(t)==='tools')
   const installedExternal = installedTools.filter(t => t.tool_type === 'external')
   const pinnedNativeTools = favoriteIds === null ? installedNativeTools.slice(0,5) : installedNativeTools.filter(t=>favoriteIds.includes(t.id)).slice(0,5)
   const pinnedExternalApps = favoriteIds === null ? installedExternal.slice(0,5) : installedExternal.filter(t=>favoriteIds.includes(t.id)).slice(0,5)
@@ -153,7 +145,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
       <div className="flex flex-wrap gap-2 border-b border-[#e9e5df] bg-white p-2 md:hidden">
         <button onClick={()=>open('Marketplace','/marketplace','module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">Marketplace</button>
         <button onClick={()=>open('Tasks','/tasks','module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">Tasks</button>
-        {fixedModules.map(m=><button key={m.href} onClick={()=>openNative(m.name,m.href,'module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">{m.name}</button>)}
+        {moduleLinks.map(m=><button key={m.href} onClick={()=>openNative(m.name,m.href,'module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">{m.name}</button>)}
       </div>
       <div style={{display:active==='home'?'block':'none'}}>
         <main className="mx-auto flex max-w-[1000px] flex-col px-6 py-16 lg:px-12 lg:py-24">
@@ -176,7 +168,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
         </main>
       </div>
       {tabs.filter(t => t.id !== 'home').map(tab => <div key={tab.id} style={{display:active===tab.id?'block':'none'}} className="min-w-0">
-        {tab.href === '/marketplace' ? <MarketplaceWorkspace onLibraryChange={tools=>{setInstalledTools(tools.filter(t=>t.inLibrary));}} onOpenNative={openNative} /> : tab.href === '/toolbox-ai' ? <AIWorkspace embedded initialRequest={initialChatRequest}/> : tab.href === '/tasks' ? <TasksModule /> : tab.kind === 'directory' ? <main className="mx-auto max-w-4xl px-6 py-10">
+        {tab.href === '/marketplace' ? <MarketplaceWorkspace onLibraryChange={tools=>{const activeIds=new Set(tools.filter(t=>t.inLibrary).map(t=>t.tool_url));setInstalledTools(tools.filter(t=>t.inLibrary));setTabs(old=>old.filter(t=>t.id==='home'||t.href==='/marketplace'||t.href==='/tasks'||t.href==='/toolbox-ai'||!installedTools.some(inst=>inst.tool_url===t.href)||activeIds.has(t.href)));if(installedTools.some(t=>t.tool_url===active&&!activeIds.has(active)))setActive('/marketplace')}} onOpenNative={openNative} /> : tab.href === '/toolbox-ai' ? <AIWorkspace embedded initialRequest={initialChatRequest}/> : tab.href === '/tasks' ? <TasksModule /> : tab.kind === 'directory' ? <main className="mx-auto max-w-4xl px-6 py-10">
           <h1 className="mb-2">{tab.name}</h1>
           <p className="mb-5 text-sm text-muted-foreground">Your saved items. Pin up to five favorites per section in the sidebar, or find more in Marketplace.</p>
           <input aria-label={'Search '+tab.name} value={active===tab.id?directorySearch:''} onChange={e=>setDirectorySearch(e.target.value)} placeholder="Search saved items…" className="mb-6 w-full border border-[#ddd7d0] bg-white px-3 py-2.5 text-sm outline-none focus:border-primary"/>
