@@ -17,6 +17,10 @@ function endMonth(d:Date){return new Date(d.getFullYear(),d.getMonth()+1,0,23,59
 export default function OriginatorEngineProgress(){
   const [settings,setSettings]=useState<EngineSettings>(DEFAULT_SETTINGS)
   const [activity,setActivity]=useState<ActivityEntry[]>([])
+  const [opening,setOpening]=useState({...DEFAULT_SETTINGS.startingProduction})
+  const [editingOpening,setEditingOpening]=useState(false)
+  const [savingOpening,setSavingOpening]=useState(false)
+  const [openingFeedback,setOpeningFeedback]=useState('')
 
   useEffect(()=>{
     let cancelled=false
@@ -25,7 +29,7 @@ export default function OriginatorEngineProgress(){
       fetch('/api/originator-engine/activity',{cache:'no-store'}),
     ]).then(async([s,a])=>{
       if(cancelled)return
-      if(s.ok){const body=await s.json();setSettings({...DEFAULT_SETTINGS,...(body.settings??{}),dailyNotes:{...DEFAULT_SETTINGS.dailyNotes,...(body.settings?.dailyNotes??{})},weeklyCloseouts:{...DEFAULT_SETTINGS.weeklyCloseouts,...(body.settings?.weeklyCloseouts??{})}})}
+      if(s.ok){const body=await s.json();const next={...DEFAULT_SETTINGS,...(body.settings??{}),dailyNotes:{...DEFAULT_SETTINGS.dailyNotes,...(body.settings?.dailyNotes??{})},weeklyCloseouts:{...DEFAULT_SETTINGS.weeklyCloseouts,...(body.settings?.weeklyCloseouts??{})},startingProduction:{...DEFAULT_SETTINGS.startingProduction,...(body.settings?.startingProduction??{})}};setSettings(next);setOpening(next.startingProduction)}
       if(a.ok){const body=await a.json();setActivity(body.activity??[])}
     }).catch(()=>{})
     return()=>{cancelled=true}
@@ -35,9 +39,45 @@ export default function OriginatorEngineProgress(){
   const revenuePerLoan=settings.compType==='flat'?Number(settings.compFlat):Number(settings.avgLoan)*(Number(settings.compBps)/10000)
   const transactionGoal=revenuePerLoan>0?Number(settings.annualIncome)/revenuePerLoan:0
   const volumeGoal=transactionGoal*Number(settings.avgLoan)
+  const openingDate=settings.startingProduction?.asOf??''
+  const validOpening=/^\\d{4}-\\d{2}-\\d{2}$/.test(openingDate)&&new Date(openingDate+'T12:00:00').getFullYear()===now.getFullYear()
+  const starting=validOpening?settings.startingProduction:DEFAULT_SETTINGS.startingProduction
   const closeouts=Object.values(settings.weeklyCloseouts??{}) as WeeklyCloseout[]
-  const yearCloseouts=closeouts.filter(c=>new Date(c.weekEnd+'T12:00:00').getFullYear()===now.getFullYear())
-  const ytd=yearCloseouts.reduce((a,c)=>({transactions:a.transactions+Number(c.transactions||0),volume:a.volume+Number(c.volume||0),income:a.income+Number(c.income||0)}),{transactions:0,volume:0,income:0})
+  // Opening figures include all production through the supplied as-of date.
+  // Exclude an entire weekly closeout if it starts on or before that date,
+  // to prevent double-counting a partially overlapping week.
+  const yearCloseouts=closeouts.filter(c=>new Date(c.weekEnd+'T12:00:00').getFullYear()===now.getFullYear()&&(!validOpening||c.weekStart>openingDate))
+  const recorded=yearCloseouts.reduce((a,c)=>({transactions:a.transactions+Number(c.transactions||0),volume:a.volume+Number(c.volume||0),income:a.income+Number(c.income||0)}),{transactions:0,volume:0,income:0})
+  const ytd={transactions:recorded.transactions+Number(starting.transactions||0),volume:recorded.volume+Number(starting.volume||0),income:recorded.income+Number(starting.income||0)}
+
+  async function saveOpening(){
+    setOpeningFeedback('')
+    const x={...opening,transactions:Number(opening.transactions),volume:Number(opening.volume),income:Number(opening.income)}
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(x.asOf)||!Number.isFinite(Date.parse(x.asOf+'T12:00:00'))||new Date(x.asOf+'T12:00:00').getFullYear()!==now.getFullYear()){
+      setOpeningFeedback('Choose an as-of date within the current reporting year.');return
+    }
+    if([x.transactions,x.volume,x.income].some(n=>!Number.isFinite(n)||n<0)||!Number.isInteger(x.transactions)){
+      setOpeningFeedback('Enter nonnegative figures and a whole number of transactions.');return
+    }
+    setSavingOpening(true)
+    try{
+      const updated={...settings,startingProduction:x}
+      const res=await fetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:updated})})
+      if(!res.ok)throw Error('Unable to save opening production.')
+      setSettings(updated);setEditingOpening(false);setOpeningFeedback('Starting figures saved.')
+    }catch(e){setOpeningFeedback(e instanceof Error?e.message:'Unable to save starting figures.')}
+    finally{setSavingOpening(false)}
+  }
+  async function clearOpening(){
+    setSavingOpening(true);setOpeningFeedback('')
+    try{
+      const updated={...settings,startingProduction:{...DEFAULT_SETTINGS.startingProduction}}
+      const res=await fetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:updated})})
+      if(!res.ok)throw Error('Unable to clear starting figures.')
+      setSettings(updated);setOpening({...DEFAULT_SETTINGS.startingProduction});setEditingOpening(false);setOpeningFeedback('Starting figures cleared.')
+    }catch(e){setOpeningFeedback(e instanceof Error?e.message:'Unable to clear starting figures.')}
+    finally{setSavingOpening(false)}
+  }
 
   const monthRows=activity.filter(r=>inRange(r,startMonth(now),endMonth(now)))
   const monthTotals=aggregate(monthRows)
@@ -66,8 +106,25 @@ export default function OriginatorEngineProgress(){
     <div className="mb-[18px]">
       <div className="text-xs font-extrabold uppercase tracking-[.14em] text-[#6b7280]">Progress</div>
       <h1 className="mt-1 text-[30px]">Is the activity producing the business?</h1>
-      <p className="mt-1 text-sm text-[#6b7280]">Read-only dashboard built from your Goals, daily activity, and finalized weekly production.</p>
+      <p className="mt-1 text-sm text-[#6b7280]">Your dashboard combines Goals, activity, weekly production, and optional starting figures.</p>
     </div>
+
+    <section className="mb-4 rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div><Kicker>Business History</Kicker><h2 className="mt-1 text-xl font-bold">Starting Production</h2><p className="mt-1 max-w-[700px] text-xs leading-5 text-[#746b62]">Joining partway through the year? Enter your cumulative funded results through an as-of date. These figures are added to subsequent finalized weeks, not to your prospecting activity.</p></div>
+        <button onClick={()=>{setEditingOpening(v=>!v);setOpeningFeedback('')}} className="rounded-[8px] border border-[#a26028] bg-white px-4 py-2 text-xs font-semibold text-[#a26028]">{editingOpening?'Cancel':'Edit Starting Figures'}</button>
+      </div>
+      {!editingOpening&&<p className="mt-3 text-xs text-[#746b62]">{validOpening?'Opening figures through '+new Date(openingDate+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})+': '+starting.transactions+' transactions · '+money(starting.volume)+' volume · '+money(starting.income)+' income':'No starting production entered. Your totals currently use finalized weekly production only.'}</p>}
+      {editingOpening&&<div className="mt-5 border-t border-[#eae2da] pt-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <label><span className="mb-1 block text-xs font-semibold text-[#51483f]">Include production through</span><input type="date" max={new Date(now.getFullYear(),11,31).toLocaleDateString('en-CA')} value={opening.asOf} onChange={e=>setOpening(v=>({...v,asOf:e.target.value}))} className="w-full rounded-[8px] border border-[#ded4ca] bg-white px-3 py-2 text-sm"/></label>
+          {(['transactions','volume','income'] as const).map(key=><label key={key}><span className="mb-1 block text-xs font-semibold text-[#51483f]">{key==='transactions'?'Transactions Closed':key==='volume'?'Funded Volume':'Income Received'}</span><input type="number" min="0" step={key==='transactions'?'1':'0.01'} value={opening[key]} onChange={e=>setOpening(v=>({...v,[key]:Number(e.target.value)}))} className="w-full rounded-[8px] border border-[#ded4ca] bg-white px-3 py-2 text-sm"/></label>)}
+        </div>
+        <p className="mt-3 text-xs leading-5 text-[#746b62]">Choose the end of a completed week when possible. Weekly closeouts beginning on or before this date are excluded to avoid double-counting; later weeks continue adding to your totals.</p>
+        <div className="mt-4 flex flex-wrap gap-3"><button disabled={savingOpening} onClick={()=>void saveOpening()} className="rounded-[8px] bg-[#a26028] px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-60">{savingOpening?'Saving…':'Save Starting Production'}</button>{validOpening&&<button disabled={savingOpening} onClick={()=>void clearOpening()} className="rounded-[8px] border border-[#d8cec3] bg-white px-4 py-2.5 text-xs text-[#746b62]">Clear Starting Figures</button>}</div>
+      </div>}
+      {openingFeedback&&<p role="status" className="mt-3 text-xs text-[#80532c]">{openingFeedback}</p>}
+    </section>
 
     <div className="grid gap-4 lg:grid-cols-3">
       <GoalCard label="Transactions YTD" actual={ytd.transactions.toFixed(0)} goal={transactionGoal.toFixed(0)} percent={pct(ytd.transactions,transactionGoal)} />
@@ -77,9 +134,9 @@ export default function OriginatorEngineProgress(){
 
     <div className="mt-4 grid gap-4 lg:grid-cols-2">
       <section className="rounded-2xl border border-[#d8dee8] bg-white p-[18px]">
-        <div className="flex items-start justify-between gap-4"><div><Kicker>Production Trend</Kicker><div className="text-xl font-extrabold">Monthly Production</div><p className="mt-1 text-xs text-[#6b7280]">Volume and income from finalized weeks.</p></div><div className="text-[10px] text-[#6b7280]">NAVY Volume · COPPER Income</div></div>
+        <div className="flex items-start justify-between gap-4"><div><Kicker>Production Trend</Kicker><div className="text-xl font-extrabold">Monthly Production</div><p className="mt-1 text-xs text-[#6b7280]">Volume and income from recorded weekly closeouts after any starting-production cutoff.</p></div><div className="text-[10px] text-[#6b7280]">NAVY Volume · COPPER Income</div></div>
         <div className="mt-6 flex h-[220px] items-end gap-4 border-b border-[#d8dee8] px-2">
-          {recentMonths.map(m=><div key={m.label} className="flex h-full flex-1 items-end justify-center gap-1"><div className="w-[18px] rounded-t bg-[#1f4b7a]" style={{height:Math.max(3,m.volume/maxVolume*100)+'%'}} title={money(m.volume)}/><div className="w-[18px] rounded-t bg-[#a26028]" style={{height:Math.max(3,m.income/maxIncome*100)+'%'}} title={money(m.income)}/></div>)}
+          {recentMonths.map(m=><div key={m.label} className="flex h-full flex-1 items-end justify-center gap-1"><div className="w-[18px] rounded-t bg-[#1f4b7a]" style={{height:m.volume>0?Math.max(3,m.volume/maxVolume*100):0+'%'}} title={money(m.volume)}/><div className="w-[18px] rounded-t bg-[#a26028]" style={{height:m.income>0?Math.max(3,m.income/maxIncome*100):0+'%'}} title={money(m.income)}/></div>)}
         </div>
         <div className="mt-2 grid grid-cols-6 gap-4 text-center text-[10px] font-bold text-[#6b7280]">{recentMonths.map(m=><span key={m.label}>{m.label}</span>)}</div>
       </section>
