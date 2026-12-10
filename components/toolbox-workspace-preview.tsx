@@ -18,6 +18,7 @@ const fixedModules = [
 export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }) {
   const [active, setActive] = useState('home')
   const [tabs, setTabs] = useState<Tab[]>([{ id: 'home', name: 'Toolbox AI', href: '/workspace', kind: 'home' }])
+  const [hydrated, setHydrated] = useState(false)
   const [prompt, setPrompt] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [chatId, setChatId] = useState<string | null>(null)
