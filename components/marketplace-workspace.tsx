@@ -30,7 +30,7 @@ export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onL
   tools:catalog.filter(t=>marketplaceSection(t)==='tools'),
   external:catalog.filter(t=>marketplaceSection(t)==='external'),
   installed:catalog.filter(t=>t.inLibrary)
- }),[optional])
+ }),[catalog])
  const filtered=categories[section].filter(t=>(t.name+' '+(t.description??'')).toLowerCase().includes(query.trim().toLowerCase())).filter(t=>price==='all'||(price==='free'?!isPaidTool(t):isPaidTool(t)))
  async function toggle(tool:ToolWithState){
   setBusyId(tool.id);setError('')
