@@ -211,8 +211,39 @@ export default function OriginatorEngineActivity() {
       <div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#746b62]">Archive</div>
       <div className="text-xl font-extrabold">Previous Weeks</div>
       <p className="mt-1 text-xs text-[#746b62]">Older weeks stay collapsed below. Finalized production feeds Progress automatically.</p>
-      <div className="mt-4 space-y-2">{archive.map(w=><details key={w.key} className="rounded-xl border border-[#e3d8cd]"><summary className="cursor-pointer list-none p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><div className="text-sm font-extrabold">{prettyWeek(w.start,w.end)}</div><div className="mt-2 flex flex-wrap gap-2">{activityKeys.filter(k=>w.totals[k]>0).slice(0,6).map(k=><span key={k} className="rounded-[8px] bg-[#f6eee7] px-2.5 py-1 text-[10px] font-bold text-[#a26028]">{w.totals[k]} {metricLabels[k]}</span>)}</div></div><span className="text-[10px] font-bold text-[#746b62]">{w.closeout?'Finalized':'Open'} · {w.notes.length} daily notes · View ↓</span></div></summary><div className="border-t border-[#e3d8cd] p-4">
-               {w.closeout&&<><p className="mb-3 text-xs font-bold text-[#80532c]">Finalized Production</p><div className="grid gap-3 sm:grid-cols-3"><Mini label="Transactions" value={String(w.closeout.transactions)}/><Mini label="Closed Volume" value={'</details>)}</div>
+      <div className="mt-4 space-y-2">
+        {archive.map(w=><details key={w.key} className="rounded-xl border border-[#e3d8cd]">
+          <summary className="cursor-pointer list-none p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="text-sm font-bold">{prettyWeek(w.start,w.end)}</div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {activityKeys.filter(k=>w.totals[k]>0).slice(0,6).map(k=><span key={k} className="rounded-[8px] bg-[#f6eee7] px-2.5 py-1 text-[10px] font-bold text-[#a26028]">{w.totals[k]} {metricLabels[k]}</span>)}
+                </div>
+              </div>
+              <span className="text-[10px] font-bold text-[#746b62]">{w.closeout?'Finalized':'Open'} · {w.notes.length} daily notes · View ↓</span>
+            </div>
+          </summary>
+          <div className="border-t border-[#e3d8cd] p-4">
+            {w.closeout&&<>
+              <p className="mb-3 text-xs font-bold text-[#80532c]">Finalized Production</p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Mini label="Transactions" value={String(w.closeout.transactions)}/>
+                <Mini label="Closed Volume" value={'$'+w.closeout.volume.toLocaleString()}/>
+                <Mini label="Income Received" value={'$'+w.closeout.income.toLocaleString()}/>
+              </div>
+              {w.closeout.notes&&<div className="mt-3 rounded-[10px] bg-[#faf6f1] p-3 text-xs text-[#51473f]">{w.closeout.notes}</div>}
+            </>}
+            <p className="mb-2 mt-4 text-xs font-bold text-[#80532c]">Daily Journal {w.notes.length>0?'('+w.notes.length+')':''}</p>
+            {w.notes.length>0
+              ? <div className="space-y-2">{w.notes.map(([day,note])=><div key={day} className="rounded-[10px] border border-[#ece4db] bg-[#faf9f7] px-4 py-3">
+                  <div className="text-[11px] font-bold text-[#80532c]">{prettyDate(day)}</div>
+                  <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#51473f]">{note}</p>
+                </div>)}</div>
+              : <p className="text-xs text-[#746b62]">No daily notes saved for this week.</p>}
+          </div>
+        </details>)}
+      </div>
     </section>
   </main>
 }
