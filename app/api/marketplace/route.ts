@@ -1,6 +1,7 @@
 import {NextResponse} from 'next/server'
 import {getViewer} from '@/lib/auth'
 import {getTeamIdentity} from '@/lib/team/identity'
+import {ensureDefaultModules} from '@/lib/default-modules'
 import {createClient,createAdminClient} from '@/lib/supabase/server'
 import type {Tool,ToolWithState} from '@/lib/types'
 
