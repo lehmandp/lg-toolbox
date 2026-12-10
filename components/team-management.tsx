@@ -5,6 +5,23 @@ type Membership={id:string;workspace_id:string;user_id:string;role:string;module
 type Invitation={id:string;workspace_id:string;invitee_email?:string;invitee_name?:string;role:string;module_keys:string[];status?:string}
 type TeamState={isLoanOfficer:boolean;owned:Workspace[];myMemberships:Membership[];memberWorkspaces:Workspace[];teamMembers:Membership[];invitations:Invitation[];incoming:Invitation[]}
 const available=[['pipeline','Pipeline Manager'],['post-close','Post-Close Process'],['realtor-partner','Realtor Partner Engine'],['originator','Originator Engine']] as const
+function TeamMemberEditor({member,workspaceId,busy,act}:{member:Membership;workspaceId:string;busy:boolean;act:(action:string,fields?:Record<string,unknown>)=>Promise<void>}){
+ const [editing,setEditing]=useState(false)
+ const [role,setRole]=useState(member.role)
+ const [modules,setModules]=useState<string[]>(member.module_keys)
+ return <div className="py-4">
+  <div className="flex flex-wrap items-start justify-between gap-3">
+   <div><p className="text-sm font-semibold">{member.display_name||'Team Member'}</p><p className="mt-1 text-xs capitalize text-muted-foreground">{member.role} · {member.module_keys.join(', ')||'No assigned apps'}</p></div>
+   <div className="flex gap-4"><button className="text-xs text-[#a26028] underline" disabled={busy} onClick={()=>setEditing(v=>!v)}>{editing?'Cancel':'Edit access'}</button><button className="text-xs text-[#9a4f34]" disabled={busy} onClick={()=>{if(window.confirm('Remove this member from this team?'))void act('remove_member',{workspaceId,membershipId:member.id})}}>Remove</button></div>
+  </div>
+  {editing&&<div className="mt-4 space-y-4 rounded border border-[#e8ded2] bg-[#faf7f3] p-4">
+   <label className="block text-xs font-semibold">Staff role<select value={role} onChange={e=>setRole(e.target.value)} className="mt-2 block w-full border border-[#ddd5cc] bg-white px-3 py-2 text-sm"><option value="assistant">LO Assistant</option><option value="processor">Processor</option><option value="viewer">Read-only</option></select></label>
+   <div><p className="mb-2 text-xs font-semibold">Authorized modules</p><div className="grid gap-2 sm:grid-cols-2">{available.map(([key,label])=><label key={key} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={modules.includes(key)} onChange={e=>setModules(p=>e.target.checked?[...p,key]:p.filter(k=>k!==key))}/>{label}</label>)}</div></div>
+   <button disabled={busy} onClick={async()=>{await act('change_access',{workspaceId,membershipId:member.id,role,modules});setEditing(false)}} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">Save permissions</button>
+  </div>}
+ </div>
+}
+
 export default function TeamManagement({embedded=false}:{embedded?:boolean}={}){
  const [data,setData]=useState<TeamState|null>(null)
  const [error,setError]=useState('')
@@ -70,7 +87,7 @@ export default function TeamManagement({embedded=false}:{embedded?:boolean}={}){
      </div>}
     {selected&&<div className="border border-[#e2ded8] bg-white p-6"><h2 className="text-lg font-semibold">Members & pending invitations</h2>
       <div className="mt-5 divide-y divide-[#ebe6df]">
-       {(data.teamMembers??[]).filter(m=>m.workspace_id===selected.id).map(m=><div key={m.id} className="flex items-start justify-between gap-3 py-4"><div><p className="text-sm font-semibold">{m.display_name||'Team Member'}</p><p className="mt-0.5 text-[11px] text-muted-foreground">ID: {m.user_id.slice(0,8)}…</p><p className="mt-1 text-xs text-muted-foreground">{m.role} · {m.module_keys.join(', ')||'No modules'}</p></div><button disabled={busy} onClick={()=>{if(window.confirm('Remove this member from this team?'))void act('remove_member',{workspaceId:selected.id,membershipId:m.id})}} className="text-xs text-[#9a4f34]">Remove</button></div>)}
+       {(data.teamMembers??[]).filter(m=>m.workspace_id===selected.id).map(m=><TeamMemberEditor key={m.id} member={m} workspaceId={selected.id} busy={busy} act={act}/>)}
        {(data.invitations??[]).filter(i=>i.workspace_id===selected.id).map(i=><div key={i.id} className="flex items-start justify-between gap-3 py-4"><div><p className="text-sm font-semibold">{i.invitee_name||i.invitee_email}</p><p className="mt-0.5 text-[11px] text-muted-foreground">{i.invitee_email}</p><p className="mt-1 text-xs text-muted-foreground">Pending · {i.role} · {i.module_keys.join(', ')}</p></div><button disabled={busy} onClick={()=>void act('revoke_invite',{workspaceId:selected.id,invitationId:i.id})} className="text-xs text-[#9a4f34]">Revoke</button></div>)}
       </div>
       {(data.teamMembers??[]).filter(m=>m.workspace_id===selected.id).length===0&&(data.invitations??[]).filter(i=>i.workspace_id===selected.id).length===0&&<p className="py-5 text-sm text-muted-foreground">No members or invitations yet.</p>}
