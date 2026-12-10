@@ -25,8 +25,8 @@ export async function GET(){
  const memberIds=(memberships.data??[]).map(x=>x.workspace_id)
  const [myTeams,teamMembers,invites,incoming]=await Promise.all([
   memberIds.length?db.from('toolbox_team_workspaces').select('id,name,owner_user_id').in('id',memberIds):Promise.resolve({data:[],error:null}),
-  ownedIds.length?db.from('toolbox_team_memberships').select('id,workspace_id,user_id,role,module_keys').in('workspace_id',ownedIds):Promise.resolve({data:[],error:null}),
-  ownedIds.length?db.from('toolbox_team_invitations').select('id,workspace_id,invitee_email,role,module_keys,status').in('workspace_id',ownedIds).eq('status','pending'):Promise.resolve({data:[],error:null}),
+  ownedIds.length?db.from('toolbox_team_memberships').select('id,workspace_id,user_id,role,module_keys,display_name').in('workspace_id',ownedIds):Promise.resolve({data:[],error:null}),
+  ownedIds.length?db.from('toolbox_team_invitations').select('id,workspace_id,invitee_email,invitee_name,role,module_keys,status').in('workspace_id',ownedIds).eq('status','pending'):Promise.resolve({data:[],error:null}),
   viewer.user.email && viewer.user.email_confirmed_at?db.from('toolbox_team_invitations').select('id,workspace_id,role,module_keys').eq('invitee_email',viewer.user.email.toLowerCase()).eq('status','pending'):Promise.resolve({data:[],error:null})
  ])
  if(myTeams.error||teamMembers.error||invites.error||incoming.error)return unavailable()
@@ -63,9 +63,11 @@ export async function POST(request:Request){
  if(!workspace)return NextResponse.json({error:'Workspace not found'},{status:403})
  if(body.action==='invite'){
   const email=body.email?.trim().toLowerCase()??''
+  const inviteeName=body.name?.trim()??''
+  if(inviteeName.length<2||inviteeName.length>120)return NextResponse.json({error:'Team member name must be 2–120 characters'},{status:400})
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!roles.includes(body.role as typeof roles[number])||!allowedModules(body.modules))return NextResponse.json({error:'Invalid email, role or module permissions'},{status:400})
   if(email===viewer.user.email?.toLowerCase())return NextResponse.json({error:'You already own this workspace'},{status:400})
-  const {error}=await db.from('toolbox_team_invitations').insert({workspace_id:workspace.id,invitee_email:email,role:body.role,module_keys:body.modules,invited_by:viewer.user.id})
+  const {error}=await db.from('toolbox_team_invitations').insert({workspace_id:workspace.id,invitee_email:email,invitee_name:inviteeName,role:body.role,module_keys:body.modules,invited_by:viewer.user.id})
   if(error)return NextResponse.json({error:'Could not create invitation (it may already be pending)'},{status:409})
   return NextResponse.json({ok:true,notice:'Invitation saved. Email delivery is not yet connected; the member can accept after signing in with the invited verified email.'})
  }
