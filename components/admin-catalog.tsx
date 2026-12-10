@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import ToolModal from '@/components/tool-modal'
 import { isPaidTool, type Tool } from '@/lib/types'
+import {marketplaceSection,sectionName,isCoreModule} from '@/lib/marketplace-kind'
 
 export default function AdminCatalog({ tools }: { tools: Tool[] }) {
   const router = useRouter()
@@ -36,8 +37,7 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
         <div className="eyebrow mb-3">ADMIN</div>
         <h1>Manage the toolbox.</h1>
         <p className="mt-4 max-w-2xl text-[15px] text-muted-foreground">
-          Publish free tools and profile independent paid products from one catalog. Access (Free/Paid)
-          and type (Native/External) are managed separately.
+          Organize Marketplace products into Native Modules, Tools, and External Apps. Set Free/Paid independently, control publication, and manage starter modules.
         </p>
       </section>
 
@@ -46,29 +46,29 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
       <section className="grid gap-7 pt-8 lg:grid-cols-[390px_1fr]">
         <div className="border border-border bg-white">
           <div className="border-b border-border px-5 py-5">
-            <div className="eyebrow mb-2">ADD TOOL</div>
+            <div className="eyebrow mb-2">ADD PRODUCT</div>
             <h2>New marketplace item</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Create the catalog record for a tool or software product.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Create a native module, individual tool, or external app for the Marketplace.</p>
           </div>
 
           <div className="p-5">
             <p className="mb-6 text-sm text-muted-foreground">
-              Free and Paid are independent from Native and External, so free tools hosted elsewhere work just as well as native tools.
+              Choose a Marketplace section for every product. Starter modules are installed automatically for Loan Officers, but can be uninstalled and reinstalled.
             </p>
-            <button onClick={()=>setCreating(true)} className="btn-primary w-full">+ Add a Tool</button>
+            <button onClick={()=>setCreating(true)} className="btn-primary w-full">+ Add Product</button>
           </div>
         </div>
 
         <div>
           <div className="border border-border bg-white">
             <div className="border-b border-border px-5 py-5">
-              <div className="eyebrow mb-2">TOOL CATALOG</div>
+              <div className="eyebrow mb-2">PRODUCT CATALOG</div>
               <h2>Marketplace inventory</h2>
-              <p className="mt-1 text-xs text-muted-foreground">Edit, publish, hide, or update existing tools.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Manage product sections, pricing labels and publication.</p>
             </div>
 
             <div className="grid grid-cols-[1.4fr_.7fr_.8fr_.7fr_70px] gap-3 border-b border-border bg-[#fafafa] px-5 py-3 text-[9px] font-semibold uppercase tracking-[.08em] text-muted-foreground">
-              <span>Tool</span><span>Access</span><span>Type</span><span>Status</span><span></span>
+              <span>Product</span><span>Access</span><span>Section</span><span>Status</span><span></span>
             </div>
 
             {error && <p className="m-5 border border-primary px-4 py-3 text-sm text-primary">{error}</p>}
@@ -83,7 +83,7 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
                 <div key={tool.id} className="grid grid-cols-[1.4fr_.7fr_.8fr_.7fr_70px] items-center gap-3 border-b border-border px-5 py-4 last:border-b-0">
                   <div className="min-w-0">
                     <strong className="block truncate text-[13px]">{tool.name}</strong>
-                    <span className="text-[11px] text-muted-foreground">{tool.category ?? 'Uncategorised'}</span>
+                    <span className="text-[11px] text-muted-foreground">{isCoreModule(tool)?'Starter module · Default installation':tool.category??'Uncategorised'}</span>
                   </div>
 
                   <span className={
@@ -95,9 +95,9 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
 
                   <span className={
                     'justify-self-start border px-2 py-[3px] text-[9px] font-semibold uppercase tracking-[.08em] ' +
-                    (tool.tool_type === 'native' ? 'border-primary text-primary' : 'border-border text-muted-foreground')
+                    (marketplaceSection(tool)==='modules' ? 'border-primary text-primary' : 'border-border text-muted-foreground')
                   }>
-                    {tool.tool_type === 'native' ? 'Native' : 'External'}
+                    {sectionName(marketplaceSection(tool))}
                   </span>
 
                   <span className={'text-[11px] ' + (tool.published ? 'font-semibold text-primary' : 'text-muted-foreground')}>
@@ -118,7 +118,7 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
           <div className="mt-5 border border-border bg-white px-5 py-4">
             <strong className="mb-1 block text-xs">Catalog model</strong>
             <p className="text-xs text-muted-foreground">
-              LG Loan Toolbox is free. Paid products can still be saved to My Toolbox, but pricing and subscriptions live on the product&apos;s own site.
+              The four starter modules are installed automatically on an LO's first visit, but can be removed from their workspace and reinstalled later. External paid products manage billing and subscriptions on their own websites.
             </p>
           </div>
         </div>
