@@ -11,6 +11,11 @@ const weeklyGoals=[
 ] as const
 
 function pct(actual:number,goal:number){return goal>0?Math.min(100,Math.round(actual/goal*100)):0}
+function isReportingDate(value:string,year:number){
+  if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)||Number(value.slice(0,4))!==year)return false
+  const d=new Date(value+'T00:00:00Z')
+  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value
+}
 function startMonth(d:Date){return new Date(d.getFullYear(),d.getMonth(),1)}
 function endMonth(d:Date){return new Date(d.getFullYear(),d.getMonth()+1,0,23,59,59,999)}
 
@@ -40,7 +45,7 @@ export default function OriginatorEngineProgress(){
   const transactionGoal=revenuePerLoan>0?Number(settings.annualIncome)/revenuePerLoan:0
   const volumeGoal=transactionGoal*Number(settings.avgLoan)
   const openingDate=settings.startingProduction?.asOf??''
-  const validOpening=/^\\d{4}-\\d{2}-\\d{2}$/.test(openingDate)&&new Date(openingDate+'T12:00:00').getFullYear()===now.getFullYear()
+  const validOpening=isReportingDate(openingDate,now.getFullYear())
   const starting=validOpening?settings.startingProduction:DEFAULT_SETTINGS.startingProduction
   const closeouts=Object.values(settings.weeklyCloseouts??{}) as WeeklyCloseout[]
   // Opening figures include all production through the supplied as-of date.
@@ -53,8 +58,8 @@ export default function OriginatorEngineProgress(){
   async function saveOpening(){
     setOpeningFeedback('')
     const x={...opening,transactions:Number(opening.transactions),volume:Number(opening.volume),income:Number(opening.income)}
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(x.asOf)||!Number.isFinite(Date.parse(x.asOf+'T12:00:00'))||new Date(x.asOf+'T12:00:00').getFullYear()!==now.getFullYear()){
-      setOpeningFeedback('Choose an as-of date within the current reporting year.');return
+    if(!isReportingDate(x.asOf,now.getFullYear())){
+      setOpeningFeedback('Choose an as-of date between January 1 and December 31, '+now.getFullYear()+'.');return
     }
     if([x.transactions,x.volume,x.income].some(n=>!Number.isFinite(n)||n<0)||!Number.isInteger(x.transactions)){
       setOpeningFeedback('Enter nonnegative figures and a whole number of transactions.');return
@@ -117,7 +122,7 @@ export default function OriginatorEngineProgress(){
       {!editingOpening&&<p className="mt-3 text-xs text-[#746b62]">{validOpening?'Opening figures through '+new Date(openingDate+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})+': '+starting.transactions+' transactions · '+money(starting.volume)+' volume · '+money(starting.income)+' income':'No starting production entered. Your totals currently use finalized weekly production only.'}</p>}
       {editingOpening&&<div className="mt-5 border-t border-[#eae2da] pt-4">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <label><span className="mb-1 block text-xs font-semibold text-[#51483f]">Include production through</span><input type="date" max={String(now.getFullYear())+'-12-31'} value={opening.asOf} onChange={e=>setOpening(v=>({...v,asOf:e.target.value}))} className="w-full rounded-[8px] border border-[#ded4ca] bg-white px-3 py-2 text-sm"/></label>
+          <label><span className="mb-1 block text-xs font-semibold text-[#51483f]">Include production through</span><input type="date" min={String(now.getFullYear())+'-01-01'} max={String(now.getFullYear())+'-12-31'} value={opening.asOf} onChange={e=>setOpening(v=>({...v,asOf:e.target.value}))} className="w-full rounded-[8px] border border-[#ded4ca] bg-white px-3 py-2 text-sm"/></label>
           {(['transactions','volume','income'] as const).map(key=><label key={key}><span className="mb-1 block text-xs font-semibold text-[#51483f]">{key==='transactions'?'Transactions Closed':key==='volume'?'Funded Volume':'Income Received'}</span><input type="number" min="0" step={key==='transactions'?'1':'0.01'} value={opening[key]} onChange={e=>setOpening(v=>({...v,[key]:Number(e.target.value)}))} className="w-full rounded-[8px] border border-[#ded4ca] bg-white px-3 py-2 text-sm"/></label>)}
         </div>
         <p className="mt-3 text-xs leading-5 text-[#746b62]">Choose the end of a completed week when possible. Weekly closeouts beginning on or before this date are excluded to avoid double-counting; later weeks continue adding to your totals.</p>
