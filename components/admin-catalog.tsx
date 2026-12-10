@@ -37,7 +37,7 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
         <div className="eyebrow mb-3">ADMIN</div>
         <h1>Manage the toolbox.</h1>
         <p className="mt-4 max-w-2xl text-[15px] text-muted-foreground">
-          Organize Marketplace products into Native Modules, Tools, and External Apps. Set Free/Paid independently, control publication, and manage starter modules.
+          Organize Marketplace products into Native Apps, Tools, and External Apps. Set Free/Paid independently, control publication, and manage starter apps.
         </p>
       </section>
 
@@ -53,7 +53,7 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
 
           <div className="p-5">
             <p className="mb-6 text-sm text-muted-foreground">
-              Choose a Marketplace section for every product. Starter modules are installed automatically for Loan Officers, but can be uninstalled and reinstalled.
+              Choose a Marketplace section for every product. Starter apps are installed automatically for Loan Officers, but can be uninstalled and reinstalled.
             </p>
             <button onClick={()=>setCreating(true)} className="btn-primary w-full">+ Add Product</button>
           </div>
@@ -83,7 +83,7 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
                 <div key={tool.id} className="grid grid-cols-[1.4fr_.7fr_.8fr_.7fr_70px] items-center gap-3 border-b border-border px-5 py-4 last:border-b-0">
                   <div className="min-w-0">
                     <strong className="block truncate text-[13px]">{tool.name}</strong>
-                    <span className="text-[11px] text-muted-foreground">{isCoreModule(tool)?'Starter module · Default installation':tool.category??'Uncategorised'}</span>
+                    <span className="text-[11px] text-muted-foreground">{isCoreModule(tool)?'Starter app · Default installation':tool.category??'Uncategorised'}</span>
                   </div>
 
                   <span className={
@@ -118,7 +118,7 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
           <div className="mt-5 border border-border bg-white px-5 py-4">
             <strong className="mb-1 block text-xs">Catalog model</strong>
             <p className="text-xs text-muted-foreground">
-              The four starter modules are installed automatically on an LO's first visit, but can be removed from their workspace and reinstalled later. External paid products manage billing and subscriptions on their own websites.
+              The four starter apps are installed automatically on an LO's first visit, but can be removed from their workspace and reinstalled later. External paid products manage billing and subscriptions on their own websites.
             </p>
           </div>
         </div>
