@@ -30,7 +30,7 @@ export async function GET(){
   db.from('toolbox_projects').select('id,title,category,impact,speed,done').eq('user_id',user.id).order('created_at',{ascending:false}).limit(500)
  ])
  if(tasks.error||projects.error)return fail('Cloud tasks are temporarily unavailable.',503)
- return NextResponse.json({tasks:tasks.data??[],projects:projects.data??[]},{headers:{'Cache-Control':'no-store'}})
+ return NextResponse.json({userId:user.id,tasks:tasks.data??[],projects:projects.data??[]},{headers:{'Cache-Control':'no-store'}})
 }
 export async function POST(req:Request){
  const context=await authorized()
