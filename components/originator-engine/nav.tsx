@@ -8,6 +8,7 @@ const links = [
   ['Activity', '/originator-engine'],
   ['Progress', '/originator-engine/progress'],
   ['Goals', '/originator-engine/goals'],
+  ['Time Blocks', '/originator-engine/time-blocks'],
 ] as const
 
 export default function OriginatorEngineNav() {
