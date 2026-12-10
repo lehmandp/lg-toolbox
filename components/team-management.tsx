@@ -27,7 +27,6 @@ export default function TeamManagement({embedded=false}:{embedded?:boolean}={}){
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
  const [busy,setBusy]=useState(false)
- const [name,setName]=useState('')
  const [email,setEmail]=useState('')
  const [memberName,setMemberName]=useState('')
  const [role,setRole]=useState('processor')
@@ -66,9 +65,9 @@ export default function TeamManagement({embedded=false}:{embedded?:boolean}={}){
   {!data&&<p className="text-sm text-muted-foreground">Team Management will become available when the secure team database is activated. No existing data has been changed.</p>}
   {data&&<div className="grid gap-7 lg:grid-cols-[minmax(0,1fr)_300px]">
    <div className="space-y-7">
-    {data.isLoanOfficer&&owned.length===0&&<form onSubmit={e=>{e.preventDefault();void act('create_workspace',{name})}} className="border border-[#e2ded8] bg-white p-6">
-      <h2 className="text-lg font-semibold">Create your team workspace</h2><p className="mt-2 text-sm text-muted-foreground">Use your company or team name. A loan officer owns one workspace and can invite multiple members.</p>
-      <div className="mt-5 flex gap-3"><input aria-label="Team name" value={name} onChange={e=>setName(e.target.value)} placeholder="Team name" className="min-w-0 flex-1 border border-[#ddd5cc] px-3 py-2 text-sm"/><button type="submit" disabled={busy||name.trim().length<2} className="bg-[#a26028] px-4 py-2 text-sm text-white disabled:opacity-40">Create</button></div>
+    {data.isLoanOfficer&&owned.length===0&&<form onSubmit={e=>{e.preventDefault();void act('create_workspace')}} className="border border-[#e2ded8] bg-white p-6">
+      <h2 className="text-lg font-semibold">Create your team workspace</h2><p className="mt-2 text-sm text-muted-foreground">Your team name comes from the full name saved in Professional Settings (for example, Daniel Lehman Team). A loan officer owns one workspace and can invite multiple members.</p>
+      <div className="mt-5"><button type="submit" disabled={busy} className="bg-[#a26028] px-4 py-2 text-sm text-white disabled:opacity-40">Create my team</button></div>
      </form>}
     {owned.length>0&&<div className="border border-[#e2ded8] bg-white p-6">
       <h2 className="text-lg font-semibold">Manage team access</h2>
