@@ -13,6 +13,6 @@ export async function withLoanOfficerTeamNames<T extends WorkspaceNameRow>(db:Re
  const names=new Map((data??[]).map(p=>[p.user_id,typeof p.full_name==='string'?p.full_name.trim():'']))
  return workspaces.map(w=>{
   const name=names.get(w.owner_user_id)
-  return {...w,name:name?`${name} Team`:w.name}
+  return {...w,name:name?`${name} TEAM`:w.name}
  })
 }
