@@ -3,11 +3,11 @@ import {useEffect,useState} from 'react'
 import OriginatorEngineNav from './nav'
 import {DEFAULT_SETTINGS, type EngineSettings} from './storage'
 
-type Hours={start:string;green:string;lunchStart:string;lunchEnd:string;end:string;off?:boolean}
+type Hours={start:string;green:string;lunchStart:string;lunchEnd:string;end:string;off?:boolean;mode?:'both'|'red'|'green';includeLunch?:boolean}
 type Schedule={standard:Hours;overrides:Record<number,Hours>;sundayPlanning:{enabled:boolean;start:string;end:string}}
 type Kind='red'|'green'|'blue'|'lunch'
 type Segment=[number,number,Kind,string]
-const base:Hours={start:'08:30',green:'12:00',lunchStart:'12:00',lunchEnd:'13:00',end:'18:00'}
+const base:Hours={start:'08:30',green:'12:00',lunchStart:'12:00',lunchEnd:'13:00',end:'18:00',mode:'both',includeLunch:true}
 const defaults=():Schedule=>({standard:{...base},overrides:{4:{...base,end:'16:00'},5:{...base,off:true},6:{...base,off:true}},sundayPlanning:{enabled:false,start:'18:00',end:'19:00'}})
 const order=[6,0,1,2,3,4,5],names=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
 const fields=[['start','Work begins'],['green','Green Time begins'],['lunchStart','Lunch begins'],['lunchEnd','Lunch ends'],['end','Work ends']] as const
@@ -15,13 +15,20 @@ const palette={red:['#f2d8d4','#8a4137','#be6255'],green:['#dcebdd','#396345','#
 const labels={red:'Red Time',green:'Green Time',blue:'Blue Time',lunch:'Lunch'}
 const mins=(v:string)=>/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):NaN
 const fmt=(m:number)=>m===1440?'Midnight':(Math.floor(m/60)%12||12)+':'+String(m%60).padStart(2,'0')+' '+(m>=720?'PM':'AM')
-function valid(d:Hours){if(d.off)return true;const [a,b,c,e,f]=fields.map(([k])=>mins(d[k]));return [a,b,c,e,f].every(Number.isFinite)&&a<b&&b<f&&a<=c&&c<e&&e<=f}
+function valid(d:Hours){
+ if(d.off)return true
+ const a=mins(d.start),f=mins(d.end),b=mins(d.green),c=mins(d.lunchStart),e=mins(d.lunchEnd)
+ return a<f&&((d.mode??'both')!=='both'||(a<b&&b<f))&&(d.includeLunch===false||(a<=c&&c<e&&e<=f))
+}
 function segments(d:Hours,i:number,p:Schedule['sundayPlanning']):Segment[]{
  if(d.off){const a=mins(p.start),b=mins(p.end);return i===6&&p.enabled&&a<b?[[0,a,'blue','Blue Time'],[a,b,'red','Week Planning'],[b,1440,'blue','Blue Time']]:[[0,1440,'blue','Blue Time']]}
  if(!valid(d))return []
- const [a,b,c,e,f]=fields.map(([k])=>mins(d[k]))
- const points=[...new Set([0,a,b,c,e,f,1440])].sort((x,y)=>x-y)
- return points.slice(0,-1).map((x,j)=>{const k:Kind=x<a||x>=f?'blue':x>=c&&x<e?'lunch':x<b?'red':'green';return [x,points[j+1],k,labels[k]]})
+ const a=mins(d.start),f=mins(d.end),b=mins(d.green),c=mins(d.lunchStart),e=mins(d.lunchEnd)
+ const mode=d.mode??'both',lunch=d.includeLunch!==false
+ const points=[...new Set([0,a,f,1440,...(mode==='both'?[b]:[]),...(lunch?[c,e]:[])])].sort((x,y)=>x-y)
+ const result:Segment[]=[]
+ points.slice(0,-1).forEach((x,j)=>{const k:Kind=x<a||x>=f?'blue':lunch&&x>=c&&x<e?'lunch':mode==='red'||(mode==='both'&&x<b)?'red':'green';const last=result[result.length-1];if(last&&last[2]===k)last[1]=points[j+1];else result.push([x,points[j+1],k,labels[k]])})
+ return result
 }
 const card='mb-4 rounded-[15px] border border-[#e3d8cd] bg-white p-5'
 const muted='text-xs text-[#746b62]'
@@ -50,7 +57,7 @@ export default function TimeBlocks(){
  function override(v:Hours|undefined){const next={...s.overrides};if(v)next[selected]=v;else delete next[selected];change({...s,overrides:next})}
  async function save(){
  if(!ready||busy)return
- if(!valid(s.standard)||order.some(i=>!valid(day(i)))||(s.sundayPlanning.enabled&&day(6).off&&!(mins(s.sundayPlanning.start)<mins(s.sundayPlanning.end)))){setFeedback('Check your hours. Work start, Green Time and work end must be in order; lunch must fit within work hours.');return}
+ if(!valid(s.standard)||order.some(i=>!valid(day(i)))||(s.sundayPlanning.enabled&&day(6).off&&!(mins(s.sundayPlanning.start)<mins(s.sundayPlanning.end)))){setFeedback('Check your hours: work must start before it ends, the Red/Green transition must fit inside work hours when both are selected, and lunch must fit inside work hours when enabled.');return}
  setBusy(true);setSaved(false)
  try{const current=await fetch('/api/originator-engine/settings',{cache:'no-store'});if(!current.ok)throw Error();const body=await current.json();const r=await fetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:{...DEFAULT_SETTINGS,...body.settings,timeBlocks:s}})});if(!r.ok)throw Error();setSaved(true);setFeedback('✓ Schedule saved.');setTimeout(()=>setSaved(false),1800)}catch{setFeedback('Schedule could not be saved. Your changes are still here.')}finally{setBusy(false)}
  }
@@ -69,4 +76,7 @@ export default function TimeBlocks(){
  <section className={card}><h2 className="text-xl font-bold">Planning with Toolbox AI</h2><p className={muted}>Your saved structure will guide future AI-generated daily plans.</p><p className="mt-3 text-xs leading-5 text-[#746b62]">Red Time is for existing business, Green Time for prospecting and sales, and Blue Time for personal commitments. Theme Days provide the focus; actual tasks and appointments belong in your daily plan. AI planning integration is coming later.</p></section>
  <div className="flex flex-wrap items-center justify-between gap-3"><span role="status" className={muted}>{loading?'Loading your schedule…':feedback||'Your schedule is saved to your Toolbox account.'}</span><button disabled={!ready||busy} className={btn} onClick={save}>{saveLabel}</button></div></main>
 }
-function HoursFields({value,onChange}:{value:Hours;onChange:(v:Hours)=>void}){return <div className="grid grid-cols-2 gap-3 md:grid-cols-5">{fields.map(([k,label])=><label key={k} className="text-xs font-semibold text-[#62574d]">{label}<input type="time" className={input+' mt-1'} value={value[k]} onChange={e=>onChange({...value,[k]:e.target.value})}/></label>)}</div>}
+function HoursFields({value,onChange}:{value:Hours;onChange:(v:Hours)=>void}){
+ const mode=value.mode??'both',lunch=value.includeLunch!==false
+ return <div className="space-y-3"><div className="flex flex-wrap items-center gap-4"><label className="flex items-center gap-2 text-xs font-semibold">Work categories<select className={input} value={mode} onChange={e=>onChange({...value,mode:e.target.value as Hours['mode']})}><option value="both">Red + Green</option><option value="red">Red only</option><option value="green">Green only</option></select></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={lunch} onChange={e=>onChange({...value,includeLunch:e.target.checked})}/>Include lunch break</label></div><div className="grid grid-cols-2 gap-3 md:grid-cols-5">{fields.filter(([k])=>(k!=='green'||mode==='both')&&(!['lunchStart','lunchEnd'].includes(k)||lunch)).map(([k,label])=><label key={k} className="text-xs font-semibold text-[#62574d]">{label}<input type="time" className={input+' mt-1'} value={value[k]} onChange={e=>onChange({...value,[k]:e.target.value})}/></label>)}</div>{!valid(value)&&<p className="text-xs text-red-700">Adjust the selected hours before saving.</p>}</div>
+}
