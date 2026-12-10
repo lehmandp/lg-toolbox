@@ -67,12 +67,12 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
   try {
    const response=await fetch('/api/pipeline'+(targetId?'?workspaceId='+encodeURIComponent(targetId):''),{cache:'no-store'})
    const body=await response.json()
-   if(!response.ok){setDatabaseReady(false);setDatabaseMessage(body.error??'Pipeline database is not available.');setData(loansExample);setActivityLog([]);return}
+   if(!response.ok){setDatabaseReady(false);setDatabaseMessage(body.error??'Pipeline database is not available.');setData([]);setActivityLog([]);return}
    setDatabaseReady(true);setDatabaseMessage('Shared team database connected');setWorkspaceId(body.workspaceId);setWorkspaceRole(body.role)
    setWorkspaceChoices(Array.isArray(body.workspaces)?body.workspaces:[])
    setData((body.loans??[]).map((l:Record<string,unknown>)=>toLoan(l)))
    setActivityLog((body.activity??[]).map((e:Record<string,unknown>)=>({id:String(e.id),loanId:String(e.loan_id),author:String(e.author_name??'Team Member'),createdAt:String(e.created_at),content:String(e.content)})))
-  } catch {setDatabaseReady(false);setDatabaseMessage('Could not connect to team database. Demo mode only.');setData(loansExample)}
+  } catch {setDatabaseReady(false);setDatabaseMessage('Could not connect to team database. Please retry.');setData([]);setActivityLog([])}
  }
  useEffect(()=>{void loadPipeline(initialWorkspaceId)},[initialWorkspaceId])
  async function persist(action:Record<string,unknown>){
@@ -155,23 +155,21 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  }
  const shown=useMemo(()=>data.filter(l=>(includeClosed||!closed.includes(l.status))&&(status==='All'||l.status===status)&&[l.borrower,l.loanType,l.processor,l.notes].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>sortBy==='borrower'?a.borrower.localeCompare(b.borrower):sortBy==='amount'?b.amount-a.amount:(a.closing||'9999').localeCompare(b.closing||'9999')),[data,search,status,includeClosed,sortBy])
  async function save(loan:Loan){
-  if(!loan.borrower.trim()||!Number.isFinite(loan.amount)||loan.amount<0||saving)return
+  if(!databaseReady||workspaceRole==='viewer'||!loan.borrower.trim()||!Number.isFinite(loan.amount)||loan.amount<0||saving)return
   if(databaseReady){
    try{setSaving(true);await persist({action:'save',loanId:loan.id||undefined,loan:serialize(loan)});await loadPipeline(workspaceId);setEditing(null);setSelected(null)}
    catch(e){setDatabaseMessage(e instanceof Error?e.message:'Could not save loan.')}finally{setSaving(false)}
    return
   }
-  if(loan.id)setData(d=>d.map(l=>l.id===loan.id?{...loan,updatedAt:new Date().toISOString(),updatedBy:author}:l))
-  else setData(d=>[{...loan,id:'demo-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),updatedAt:new Date().toISOString(),updatedBy:author},...d])
-  setEditing(null);setSelected(null)
+  // No local-only edits when the database is disconnected.
  }
  return <div className="mx-auto max-w-[1280px] px-5 py-8 text-[#292621] lg:px-9">
   <div className="flex flex-wrap items-end justify-between gap-4">
    <div><div className="text-[11px] font-medium uppercase tracking-[.16em] text-[#a26028]">Native Module</div><h1 className="mt-2 text-3xl font-semibold tracking-tight">Pipeline Manager</h1><p className="mt-2 text-sm text-[#746f68]">Your pipeline, milestones, and weekly team review in one place.</p></div>
-   <div className="flex flex-wrap gap-2"><button onClick={()=>setPrintReport(true)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">Print Pipeline Report</button><button onClick={()=>setMeeting(v=>!v)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">{meeting?'Exit Update':'Pipeline Update'}</button><button disabled={saving||databaseReady&&workspaceRole==='viewer'} onClick={()=>setEditing({...blank})} className="bg-[#a26028] px-4 py-2.5 text-xs font-semibold text-white">+ Add Loan</button></div>
+   <div className="flex flex-wrap gap-2"><button onClick={()=>setPrintReport(true)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">Print Pipeline Report</button><button onClick={()=>setMeeting(v=>!v)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">{meeting?'Exit Update':'Pipeline Update'}</button><button disabled={!databaseReady||saving||workspaceRole==='viewer'} onClick={()=>setEditing({...blank})} className="bg-[#a26028] px-4 py-2.5 text-xs font-semibold text-white">+ Add Loan</button></div>
   </div>
-  {workspaceChoices.length>1&&<label className="mt-5 flex items-center gap-2 text-xs font-medium">Team Workspace <select value={workspaceId} onChange={e=>void loadPipeline(e.target.value)} className="border border-[#ded6cc] bg-white px-3 py-2">{workspaceChoices.map(workspace=><option key={workspace.id} value={workspace.id}>{workspace.name} ({workspace.role})</option>)}</select></label>}
-  <div role="status" className="mt-6 border-l-[3px] border-[#a26028] bg-[#f1eae2] px-4 py-3 text-xs leading-5 text-[#675440]"><strong>{databaseReady?'Shared Pipeline Connected':'Interactive Development Preview'}</strong> {databaseReady?'Changes are saved to your authorized workspace. ':databaseMessage+' These are fictional examples. Changes are temporary. Do not enter real borrower information yet.'}</div>
+  {!initialWorkspaceId&&workspaceChoices.length>1&&<label className="mt-5 flex items-center gap-2 text-xs font-medium">Team Workspace <select value={workspaceId} onChange={e=>void loadPipeline(e.target.value)} className="border border-[#ded6cc] bg-white px-3 py-2">{workspaceChoices.map(workspace=><option key={workspace.id} value={workspace.id}>{workspace.name} ({workspace.role})</option>)}</select></label>}
+  <div role="status" className="mt-6 border-l-[3px] border-[#a26028] bg-[#f1eae2] px-4 py-3 text-xs leading-5 text-[#675440]"><strong>{databaseReady?'Shared Pipeline Connected':'Pipeline Unavailable'}</strong> {databaseReady?'Changes are saved to your authorized workspace. ':databaseMessage+' Editing is disabled until the authorized workspace is available.'}</div>
   <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
    {[{name:'Active Loans',value:String(active.length),sub:'Open pipeline'},{name:'Pipeline Volume',value:money(active.reduce((v,l)=>v+l.amount,0)),sub:'Active loan amounts'},{name:'Clear to Close',value:String(active.filter(l=>l.status==='Clear to Close').length),sub:'Ready for closing'},{name:'Needs Attention',value:String(active.filter(l=>l.status==='Conditionally Approved'||(!!l.contingencyRemoval&&l.contingencyRemoval<new Date().toISOString().slice(0,10)&&l.status!=='Clear to Close')).length),sub:'Conditions or dependencies'}].map(metric=><div key={metric.name} className="border border-[#e2dcd4] bg-white px-5 py-4"><div className="text-xs text-[#79726b]">{metric.name}</div><div className="mt-2 text-2xl font-semibold tracking-tight">{metric.value}</div><div className="mt-2 text-[11px] text-[#9a9085]">{metric.sub}</div></div>)}
   </div>
