@@ -7,7 +7,7 @@ import type { User } from '@supabase/supabase-js'
 import Logo from '@/components/logo'
 import { createClient } from '@/lib/supabase/client'
 
-export default function Header({ isAdmin = false }: { isAdmin?: boolean }) {
+export default function Header({ isAdmin = false, staff = false }: { isAdmin?: boolean; staff?: boolean }) {
   const pathname = usePathname()
   const router = useRouter()
   const [user, setUser] = useState<User | null>(null)
@@ -35,14 +35,14 @@ export default function Header({ isAdmin = false }: { isAdmin?: boolean }) {
   }
 
   const navItems = [
-    ...(user ? [{ label: 'My Toolbox', href: '/library' }, { label: 'Marketplace', href: '/marketplace' }, { label: 'Toolbox AI', href: '/toolbox-ai' }, { label: 'Settings', href: '/settings' }] : []),
+    ...(user ? staff ? [{ label: 'My Workspace', href: '/workspace' }, { label: 'Settings', href: '/settings' }] : [{ label: 'My Toolbox', href: '/workspace' }, { label: 'Marketplace', href: '/marketplace' }, { label: 'Toolbox AI', href: '/toolbox-ai' }, { label: 'Settings', href: '/settings' }] : []),
     ...(isAdmin ? [{ label: 'Admin', href: '/admin' }] : []),
   ]
 
   return (
     <header className="border-b border-border bg-white">
       <div className="mx-auto flex min-h-[72px] max-w-[1200px] items-center justify-between gap-6 px-8 py-4">
-        <Link href={user ? '/library' : '/'} aria-label="LG Loan Toolbox home">
+        <Link href={user ? '/workspace' : '/'} aria-label="LG Loan Toolbox home">
           <Logo />
         </Link>
 
