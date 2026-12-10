@@ -21,7 +21,7 @@ const input='w-full border border-[#ddd5ca] bg-white px-3 py-2.5 text-sm outline
 const steps=[['appraisalOrdered','Appraisal Ordered'],['appraisalReceived','Appraisal Received'],['titleOrdered','Title Ordered'],['titleReceived','Title Received'],['termiteReportReceived','Termite Report Received'],['termiteCompletionReceived','Termite Completion Received'],['hazardInsuranceOrdered','Hazard Insurance Ordered'],['hazardInsuranceComplete','Hazard Insurance Complete']] as const
 const csvCell=(value:unknown)=>'"'+String(value??'').replace(/^[=+@\-\t\r]/,"'").replace(/"/g,'""')+'"'
 const td='border-b border-[#e8e1d8] px-4 py-4 text-left text-xs'
-export default function PipelineManager(){
+export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId?:string}={}){
  const [data,setData]=useState<Loan[]>(loansExample)
  const [databaseReady,setDatabaseReady]=useState(false)
  const [databaseMessage,setDatabaseMessage]=useState('Demo only — team database is not activated.')
@@ -74,7 +74,7 @@ export default function PipelineManager(){
    setActivityLog((body.activity??[]).map((e:Record<string,unknown>)=>({id:String(e.id),loanId:String(e.loan_id),author:String(e.author_name??'Team Member'),createdAt:String(e.created_at),content:String(e.content)})))
   } catch {setDatabaseReady(false);setDatabaseMessage('Could not connect to team database. Demo mode only.');setData(loansExample)}
  }
- useEffect(()=>{void loadPipeline()},[])
+ useEffect(()=>{void loadPipeline(initialWorkspaceId)},[initialWorkspaceId])
  async function persist(action:Record<string,unknown>){
   const response=await fetch('/api/pipeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...action,workspaceId})})
   const body=await response.json().catch(()=>({}))
