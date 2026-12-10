@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getViewer } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/server'
+import {withLoanOfficerTeamNames} from '@/lib/team/names'
 
 const roles = ['processor', 'assistant', 'viewer'] as const
 const modules = ['pipeline', 'post-close', 'realtor-partner', 'originator'] as const
@@ -30,7 +31,8 @@ export async function GET(){
   viewer.user.email && viewer.user.email_confirmed_at?db.from('toolbox_team_invitations').select('id,workspace_id,role,module_keys').eq('invitee_email',viewer.user.email.toLowerCase()).eq('status','pending'):Promise.resolve({data:[],error:null})
  ])
  if(myTeams.error||teamMembers.error||invites.error||incoming.error)return unavailable()
- return NextResponse.json({isLoanOfficer:viewer.isAdmin||!!lo,owned:owned.data??[],myMemberships:memberships.data??[],memberWorkspaces:myTeams.data??[],teamMembers:teamMembers.data??[],invitations:invites.data??[],incoming:incoming.data??[]})
+ const [namedOwned,namedTeams]=await Promise.all([withLoanOfficerTeamNames(db,owned.data??[]),withLoanOfficerTeamNames(db,myTeams.data??[])])
+ return NextResponse.json({isLoanOfficer:viewer.isAdmin||!!lo,owned:namedOwned,myMemberships:memberships.data??[],memberWorkspaces:namedTeams,teamMembers:teamMembers.data??[],invitations:invites.data??[],incoming:incoming.data??[]})
 }
 export async function POST(request:Request){
  const viewer=await getViewer()
@@ -43,8 +45,11 @@ export async function POST(request:Request){
  const isLo=viewer.isAdmin||!!lo
  if(body.action==='create_workspace'){
   if(!isLo)return NextResponse.json({error:'Loan Officer access required'},{status:403})
-  const name=body.name?.trim()??''
-  if(name.length<2||name.length>120)return NextResponse.json({error:'Workspace name must be 2–120 characters.'},{status:400})
+  const {data:profile,error:profileError}=await db.from('toolbox_profiles').select('full_name').eq('user_id',viewer.user.id).maybeSingle()
+  if(profileError)return NextResponse.json({error:'Could not load your Professional Settings.'},{status:503})
+  const fullName=typeof profile?.full_name==='string'?profile.full_name.trim():''
+  if(!fullName)return NextResponse.json({error:'Enter your full name in Professional Settings before creating your team.'},{status:400})
+  const name=fullName+' Team'
   const {error}=await db.from('toolbox_team_workspaces').insert({owner_user_id:viewer.user.id,name})
   if(error)return NextResponse.json({error:error.code==='23505'?'You already own a workspace.':'Could not create workspace.'},{status:409})
   return NextResponse.json({ok:true})
