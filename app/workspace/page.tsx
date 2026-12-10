@@ -4,12 +4,17 @@ import ToolboxWorkspacePreview from '@/components/toolbox-workspace-preview'
 import { getViewer } from '@/lib/auth'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import type { Tool } from '@/lib/types'
+import { getTeamIdentity } from '@/lib/team/identity'
+import StaffWorkspace from '@/components/staff-workspace'
 
 export const dynamic = 'force-dynamic'
 
 export default async function WorkspacePreviewPage() {
   const viewer = await getViewer()
   if (!viewer) redirect('/login?next=/workspace')
+
+  const team = await getTeamIdentity(viewer.user,viewer.isAdmin,true)
+  if(!team.isLoanOfficer) return <div className="min-h-screen bg-[#faf9f7]"><Header staff /><StaffWorkspace teams={team.teams} /></div>
 
   const db = await createClient()
   const { data: saved, error: savedError } = await db.from('user_tools')
