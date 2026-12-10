@@ -5,6 +5,7 @@ import { getViewer } from '@/lib/auth'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import type { Tool } from '@/lib/types'
 import { getTeamIdentity } from '@/lib/team/identity'
+import {ensureDefaultModules} from '@/lib/default-modules'
 import StaffWorkspace from '@/components/staff-workspace'
 
 export const dynamic = 'force-dynamic'
@@ -16,6 +17,7 @@ export default async function WorkspacePreviewPage() {
   const team = await getTeamIdentity(viewer.user,viewer.isAdmin,true)
   if(!team.isLoanOfficer) return <div className="min-h-screen bg-[#faf9f7]"><Header staff minimal /><StaffWorkspace teams={team.teams} /></div>
 
+  await ensureDefaultModules(viewer.user.id)
   const db = await createClient()
   const { data: saved, error: savedError } = await db.from('user_tools')
     .select('tool_id')
