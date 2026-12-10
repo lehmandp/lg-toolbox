@@ -3,19 +3,9 @@
 import {useCallback,useEffect,useMemo,useState} from 'react'
 import type {ToolWithState} from '@/lib/types'
 import {isPaidTool} from '@/lib/types'
+import {CORE_MODULES,isCoreModule,marketplaceSection} from '@/lib/marketplace-kind'
 
 type Section='modules'|'tools'|'external'|'installed'
-const core=[
- {name:'Originator Engine',description:'Plan daily prospecting, measure activities, goals and production.',path:'/originator-engine'},
- {name:'Realtor Partner Engine',description:'Organize Realtor relationships and purposeful outreach.',path:'/realtor-partner-engine'},
- {name:'Pipeline Manager',description:'Track loans, milestones and team workflows.',path:'/loan-pilot'},
- {name:'Post-Close Process',description:'Maintain relationships and follow-up after closing.',path:'/post-close'},
-]
-const corePath=new Set(core.map(m=>m.path))
-const coreNames=new Set(core.map(m=>m.name.toLowerCase()))
-const isCore=(tool:ToolWithState)=>coreNames.has(tool.name.trim().toLowerCase())||!!tool.tool_url&&corePath.has(tool.tool_url.split('?')[0].replace(/\/$/,''))
-const category=(tool:ToolWithState):Exclude<Section,'installed'>=>tool.tool_type==='external'?'external':tool.category==='Native Module'?'modules':'tools'
-
 export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onLibraryChange?:(tools:ToolWithState[])=>void;onOpenNative?:(name:string,path:string,kind:'module'|'tool')=>void}){
  const [section,setSection]=useState<Section>('modules')
  const [catalog,setCatalog]=useState<ToolWithState[]>([])
@@ -35,16 +25,16 @@ export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onL
   finally{setLoading(false)}
  },[])
  useEffect(()=>{void load()},[load])
- const optional=useMemo(()=>catalog.filter(t=>!isCore(t)),[catalog])
+ const optional=useMemo(()=>catalog.filter(t=>!isCoreModule(t)),[catalog])
  const categories=useMemo(()=>({
-  modules:optional.filter(t=>category(t)==='modules'),
-  tools:optional.filter(t=>category(t)==='tools'),
-  external:optional.filter(t=>category(t)==='external'),
+  modules:optional.filter(t=>marketplaceSection(t)==='modules'),
+  tools:optional.filter(t=>marketplaceSection(t)==='tools'),
+  external:optional.filter(t=>marketplaceSection(t)==='external'),
   installed:optional.filter(t=>t.inLibrary)
  }),[optional])
  const filtered=categories[section].filter(t=>(t.name+' '+(t.description??'')).toLowerCase().includes(query.trim().toLowerCase())).filter(t=>price==='all'||(price==='free'?!isPaidTool(t):isPaidTool(t)))
  async function toggle(tool:ToolWithState){
-  if(isCore(tool))return
+  if(isCoreModule(tool))return
   setBusyId(tool.id);setError('')
   try {
    const method=tool.inLibrary?'DELETE':'POST'
@@ -62,7 +52,7 @@ export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onL
   if(tool.tool_type==='external'){
    try{const u=new URL(tool.tool_url);if(!/^https?:$/.test(u.protocol))throw Error();window.open(u.href,'_blank','noopener,noreferrer')}
    catch{setError('External app needs a valid URL.')}
-  }else onOpenNative?.(tool.name,tool.tool_url,category(tool)==='modules'?'module':'tool')
+  }else onOpenNative?.(tool.name,tool.tool_url,marketplaceSection(tool)==='modules'?'module':'tool')
  }
  const sections:{key:Section;name:string;description:string}[]=[
   {key:'modules',name:'Native Modules',description:'Extend your workflow with optional Toolbox applications.'},
@@ -88,7 +78,7 @@ export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onL
     <span className="text-xs font-semibold text-[#a26028]">Included with your Toolbox</span>
    </div>
    <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-    {core.map(item=><div key={item.name} className="rounded border border-[#eee8e2] bg-[#faf9f7] p-4"><div className="flex items-start justify-between gap-2"><h3 className="text-sm font-semibold">{item.name}</h3><span aria-label="Included" title="Included with your account" className="text-[#a26028]">✓</span></div><p className="mt-2 text-xs leading-5 text-[#80766a]">{item.description}</p><button onClick={()=>onOpenNative?.(item.name,item.path,'module')} className="mt-4 text-xs font-semibold text-[#a26028]">Open module →</button></div>)}
+    {CORE_MODULES.map(item=><div key={item.name} className="rounded border border-[#eee8e2] bg-[#faf9f7] p-4"><div className="flex items-start justify-between gap-2"><h3 className="text-sm font-semibold">{item.name}</h3><span aria-label="Included" title="Included with your account" className="text-[#a26028]">✓</span></div><p className="mt-2 text-xs leading-5 text-[#80766a]">{item.description}</p><button onClick={()=>onOpenNative?.(item.name,item.path,'module')} className="mt-4 text-xs font-semibold text-[#a26028]">Open module →</button></div>)}
    </div>
   </section>}
   <section className="mt-8">
@@ -103,7 +93,7 @@ export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onL
    {error&&<p role="alert" className="mt-4 text-xs text-red-700">{error} <button onClick={()=>void load()} className="underline">Retry</button></p>}
    {loading?<p className="mt-8 text-sm text-[#82776c]">Loading your products…</p>:filtered.length===0?<div className="mt-6 rounded border border-[#e5ded5] bg-white px-6 py-10 text-center text-sm text-[#877b6f]">{query||price!=='all'?'No products match these filters.':section==='modules'?'No additional native modules are currently published. Your four core modules are already available.':section==='installed'?'You haven’t installed optional items yet. Browse modules, tools or external apps to get started.':'No products published in this category yet.'}</div>:
     <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{filtered.map(tool=><article key={tool.id} className="flex min-h-[205px] flex-col rounded border border-[#e4dcd4] bg-white p-5">
-     <div className="flex items-center justify-between gap-3"><span className="text-[10px] font-semibold uppercase tracking-[.13em] text-[#9b6337]">{category(tool)==='modules'?'Native Module':category(tool)==='external'?'External App':'Tool'}</span><span className="text-[10px] text-[#80756a]">{isPaidTool(tool)?'Paid (independent)':'Free'}</span></div>
+     <div className="flex items-center justify-between gap-3"><span className="text-[10px] font-semibold uppercase tracking-[.13em] text-[#9b6337]">{marketplaceSection(tool)==='modules'?'Native Module':marketplaceSection(tool)==='external'?'External App':'Tool'}</span><span className="text-[10px] text-[#80756a]">{isPaidTool(tool)?'Paid (independent)':'Free'}</span></div>
      <h3 className="mt-3 text-base font-semibold">{tool.name}</h3>
      <p className="mt-2 flex-1 text-xs leading-6 text-[#776d62]">{tool.description??'No product description yet.'}</p>
      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#eee8e2] pt-4">
