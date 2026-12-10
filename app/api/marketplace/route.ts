@@ -9,6 +9,7 @@ export async function GET(){
  if(!viewer)return NextResponse.json({error:'Not signed in'},{status:401})
  const team=await getTeamIdentity(viewer.user,viewer.isAdmin)
  if(!team.isLoanOfficer)return NextResponse.json({error:'Loan Officer account required'},{status:403})
+ try{await ensureDefaultModules(viewer.user.id)}catch{return NextResponse.json({error:'Could not initialize default modules'},{status:503})}
  const [catalog,library]=await Promise.all([
   createAdminClient().from('tools').select('*').eq('published',true).order('display_order',{ascending:true}).order('name',{ascending:true}),
   (await createClient()).from('user_tools').select('tool_id').eq('user_id',viewer.user.id)
