@@ -6,6 +6,7 @@ import type { Tool } from '@/lib/types'
 import InlineNativeModule, { isInlineNativeModule } from '@/components/workspace-native-modules'
 import TasksModule from '@/components/tasks-module'
 import AIWorkspace from '@/components/ai-workspace'
+import MarketplaceWorkspace from '@/components/marketplace-workspace'
 
 type Tab = { id: string; name: string; href: string; kind: 'home' | 'module' | 'tool' | 'directory' }
 const fixedModules = [
@@ -23,6 +24,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
   const [initialChatRequest,setInitialChatRequest]=useState<{key:number;prompt:string}|undefined>()
   const [error,setError]=useState('')
   const [favoriteIds, setFavoriteIds] = useState<string[] | null>(null)
+  const [installedTools,setInstalledTools]=useState<Tool[]>(catalog)
   const [directorySearch, setDirectorySearch] = useState('')
   const initialToolRef = useRef(false)
 
@@ -58,13 +60,13 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
       return /^https?:$/.test(url.protocol) ? url.href : null
     } catch { return null }
   }
-  const moduleCatalog = catalog.filter(t => t.tool_type === 'native' && t.category === 'Native Module')
+  const moduleCatalog = installedTools.filter(t => t.tool_type === 'native' && t.category === 'Native Module')
   const moduleLinks = [
     ...fixedModules,
     ...moduleCatalog.map(t => ({ name: t.name, href: normalizedPath(t) ?? t.tool_url ?? '' })).filter(t => t.href && !fixedModules.some(f => f.name.toLowerCase() === t.name.toLowerCase() || f.href === t.href)),
   ]
-  const installedNativeTools = catalog.filter(t => t.tool_type === 'native' && t.category !== 'Native Module' && !fixedModules.some(f => f.name.toLowerCase() === t.name.toLowerCase() || (normalizedPath(t) ?? '') === f.href))
-  const installedExternal = catalog.filter(t => t.tool_type === 'external')
+  const installedNativeTools = installedTools.filter(t => t.tool_type === 'native' && t.category !== 'Native Module' && !fixedModules.some(f => f.name.toLowerCase() === t.name.toLowerCase() || (normalizedPath(t) ?? '') === f.href))
+  const installedExternal = installedTools.filter(t => t.tool_type === 'external')
   const pinnedNativeTools = favoriteIds === null ? installedNativeTools.slice(0,5) : installedNativeTools.filter(t=>favoriteIds.includes(t.id)).slice(0,5)
   const pinnedExternalApps = favoriteIds === null ? installedExternal.slice(0,5) : installedExternal.filter(t=>favoriteIds.includes(t.id)).slice(0,5)
   const safeInternalPath = (href: string) => {
@@ -109,7 +111,9 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
   useEffect(() => {
     if (initialToolRef.current || !hydrated) return
     initialToolRef.current = true
-    const id = new URLSearchParams(window.location.search).get('tool')
+    const search=new URLSearchParams(window.location.search)
+    if(search.get('view')==='marketplace')open('Marketplace','/marketplace','module')
+    const id = search.get('tool')
     const tool = catalog.find(t=>t.id===id && t.tool_type==='native')
     if (tool?.tool_url) openNative(tool.name,tool.tool_url,tool.category==='Native Module'?'module':'tool')
   // Initial link handling is deliberately one-time; installed catalog is fixed per page request.
@@ -139,7 +143,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
       <div className="mt-7 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Tools</div>
       <div className="mt-2 space-y-0.5">{pinnedNativeTools.map(t => <button key={t.id} onClick={() => openNative(t.name,t.tool_url ?? '', 'tool')} className="block w-full truncate px-3 py-2 text-left text-[12px] text-[#4f4b47] hover:bg-white/70">{t.name}</button>)}
       <button onClick={() => open('All Tools', 'directory:tools', 'directory')} className="w-full px-3 py-2 text-left text-[11px] text-primary">All Tools</button></div>
-      <Link href="/marketplace" className="mt-5 px-3 py-2 text-[12px] text-[#4f4b47] hover:text-primary">Marketplace ↗</Link>
+      <button onClick={()=>open('Marketplace','/marketplace','module')} className={'mt-5 w-full px-3 py-2 text-left text-[12px] '+(active==='/marketplace'?'bg-white font-semibold text-primary':'text-[#4f4b47] hover:bg-white/70')}>Marketplace</button>
 
     </aside>
     <div className="min-w-0 flex-1">
@@ -147,6 +151,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
         {tabs.map(t => <div key={t.id} className={'flex shrink-0 items-center border-b-2 '+(active===t.id?'border-primary text-foreground':'border-transparent text-[#777]')}>{t.id!=='home'&&<button aria-label={'Close '+t.name} title={'Close '+t.name} onClick={()=>close(t.id)} className="pl-2 text-sm text-[#999] hover:text-primary">×</button>}<button className="px-3 py-3 text-xs" onClick={()=>setActive(t.id)}>{t.name}</button>{t.id!=='home' && t.kind!=='directory' && <button title={'Open '+t.name+' in new browser tab'} aria-label={'Open '+t.name+' in new browser tab'} onClick={()=>openNewWindow(t.href)} className="pr-2 text-xs text-[#777] hover:text-primary">↗</button>}</div>)}
       </nav>
       <div className="flex flex-wrap gap-2 border-b border-[#e9e5df] bg-white p-2 md:hidden">
+        <button onClick={()=>open('Marketplace','/marketplace','module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">Marketplace</button>
         <button onClick={()=>open('Tasks','/tasks','module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">Tasks</button>
         {fixedModules.map(m=><button key={m.href} onClick={()=>openNative(m.name,m.href,'module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">{m.name}</button>)}
       </div>
@@ -171,7 +176,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
         </main>
       </div>
       {tabs.filter(t => t.id !== 'home').map(tab => <div key={tab.id} style={{display:active===tab.id?'block':'none'}} className="min-w-0">
-        {tab.href === '/toolbox-ai' ? <AIWorkspace embedded initialRequest={initialChatRequest}/> : tab.href === '/tasks' ? <TasksModule /> : tab.kind === 'directory' ? <main className="mx-auto max-w-4xl px-6 py-10">
+        {tab.href === '/marketplace' ? <MarketplaceWorkspace onLibraryChange={tools=>{setInstalledTools(tools.filter(t=>t.inLibrary));}} onOpenNative={openNative} /> : tab.href === '/toolbox-ai' ? <AIWorkspace embedded initialRequest={initialChatRequest}/> : tab.href === '/tasks' ? <TasksModule /> : tab.kind === 'directory' ? <main className="mx-auto max-w-4xl px-6 py-10">
           <h1 className="mb-2">{tab.name}</h1>
           <p className="mb-5 text-sm text-muted-foreground">Your saved items. Pin up to five favorites per section in the sidebar, or find more in Marketplace.</p>
           <input aria-label={'Search '+tab.name} value={active===tab.id?directorySearch:''} onChange={e=>setDirectorySearch(e.target.value)} placeholder="Search saved items…" className="mb-6 w-full border border-[#ddd7d0] bg-white px-3 py-2.5 text-sm outline-none focus:border-primary"/>
@@ -181,7 +186,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
               {tab.id === 'directory:external' ? (externalUrl(t)?<a href={externalUrl(t)!} target="_blank" rel="noopener noreferrer" className="shrink-0 text-xs text-primary">Open ↗</a>:<span className="text-xs text-muted-foreground">Unavailable</span>):<div className="flex shrink-0 gap-3"><button onClick={()=>openNative(t.name,t.tool_url ?? '', 'tool')} className="text-xs text-primary">Open here</button>{t.tool_url&&<button onClick={()=>openNewWindow(t.tool_url!)} className="text-xs text-primary">New tab ↗</button>}</div>}
             </div>)}
           </div>
-          <Link href="/marketplace" className="mt-8 inline-block text-sm text-primary underline">Browse Marketplace ↗</Link>
+          <button onClick={()=>open('Marketplace','/marketplace','module')} className="mt-8 text-sm text-primary underline">Browse Marketplace →</button>
         </main> : isInlineNativeModule(tab.href) ? <InlineNativeModule path={tab.href} /> : (tab.href === '/loan-pilot' || tab.href === '/post-close') ? <main className="mx-auto max-w-3xl px-7 py-20"><h1>{tab.name}</h1><p className="mt-4 text-sm text-muted-foreground">This native module is not yet connected to the Toolbox. The workspace is ready for it when the module is available.</p></main> : tab.href.startsWith('/') || /^https?:\/\//.test(tab.href) ? <main className="flex min-h-[75vh] flex-col"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2ded8] bg-[#faf9f7] px-5 py-3"><span className="text-xs text-muted-foreground">{tab.kind==='tool'?'Native tool':'Native module'}</span><button onClick={()=>openNewWindow(tab.href)} className="text-xs text-primary">Open in new browser tab ↗</button></div><iframe title={tab.name} src={tab.href} referrerPolicy="strict-origin-when-cross-origin" className="min-h-[75vh] w-full flex-1 border-0" /></main> : null}
       </div>)}
 
