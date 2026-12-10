@@ -63,7 +63,7 @@ export default function ToolModal({ tool, onClose }: Props) {
     }
 
     if(section==='external'&&toolUrl.trim()&&!/^https:\/\//i.test(toolUrl.trim())){setError('External apps require an HTTPS destination.');return}
-    if(section==='modules'&&toolUrl.trim()&&!(/^(\/|https:\/\/)/i.test(toolUrl.trim()))){setError('Native module route must be internal or HTTPS.');return}
+    if(section==='modules'&&toolUrl.trim()&&!(/^(\/|https:\/\/)/i.test(toolUrl.trim()))){setError('Native app route must be internal or HTTPS.');return}
     setBusy(true)
     try {
       const res = await fetch(editing ? `/api/tools/${tool!.id}` : '/api/tools', {
@@ -133,11 +133,11 @@ export default function ToolModal({ tool, onClose }: Props) {
           <div className="mb-[18px]">
             <label htmlFor="section" className="field-label">Marketplace section</label>
             <select id="section" className="field-input" value={section} disabled={!!tool&&isCoreModule(tool)} onChange={e=>setSection(e.target.value as MarketplaceSection)}>
-              <option value="modules">Native Modules — optional or starter applications</option>
+              <option value="modules">Native Apps — optional or starter applications</option>
               <option value="tools">Tools — calculators, flyers and utilities</option>
               <option value="external">External Apps — links to other software</option>
             </select>
-            <p className="field-help">This controls the product's Marketplace area and left sidebar. Starter modules are installed by default, but Loan Officers can uninstall and reinstall them.</p>
+            <p className="field-help">This controls the product's Marketplace area and left sidebar. Starter apps are installed by default, but Loan Officers can uninstall and reinstall them.</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             {section==='tools'&&<div className="mb-[18px]">
