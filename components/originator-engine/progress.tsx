@@ -101,12 +101,12 @@ export default function OriginatorEngineProgress(){
     return {c,totals,complete}
   })
 
-  return <main className="mx-auto max-w-[1180px] p-[22px] text-[#1f2937]">
+  return <main className="mx-auto max-w-[1180px] p-[22px] text-[#38312b]">
     <OriginatorEngineNav />
     <div className="mb-[18px]">
-      <div className="text-xs font-extrabold uppercase tracking-[.14em] text-[#6b7280]">Progress</div>
+      <div className="text-xs font-extrabold uppercase tracking-[.14em] text-[#746b62]">Progress</div>
       <h1 className="mt-1 text-[30px]">Is the activity producing the business?</h1>
-      <p className="mt-1 text-sm text-[#6b7280]">Your dashboard combines Goals, activity, weekly production, and optional starting figures.</p>
+      <p className="mt-1 text-sm text-[#746b62]">Your dashboard combines Goals, activity, weekly production, and optional starting figures.</p>
     </div>
 
     <section className="mb-4 rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
@@ -117,7 +117,7 @@ export default function OriginatorEngineProgress(){
       {!editingOpening&&<p className="mt-3 text-xs text-[#746b62]">{validOpening?'Opening figures through '+new Date(openingDate+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})+': '+starting.transactions+' transactions · '+money(starting.volume)+' volume · '+money(starting.income)+' income':'No starting production entered. Your totals currently use finalized weekly production only.'}</p>}
       {editingOpening&&<div className="mt-5 border-t border-[#eae2da] pt-4">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <label><span className="mb-1 block text-xs font-semibold text-[#51483f]">Include production through</span><input type="date" max={new Date(now.getFullYear(),11,31).toLocaleDateString('en-CA')} value={opening.asOf} onChange={e=>setOpening(v=>({...v,asOf:e.target.value}))} className="w-full rounded-[8px] border border-[#ded4ca] bg-white px-3 py-2 text-sm"/></label>
+          <label><span className="mb-1 block text-xs font-semibold text-[#51483f]">Include production through</span><input type="date" max={String(now.getFullYear())+'-12-31'} value={opening.asOf} onChange={e=>setOpening(v=>({...v,asOf:e.target.value}))} className="w-full rounded-[8px] border border-[#ded4ca] bg-white px-3 py-2 text-sm"/></label>
           {(['transactions','volume','income'] as const).map(key=><label key={key}><span className="mb-1 block text-xs font-semibold text-[#51483f]">{key==='transactions'?'Transactions Closed':key==='volume'?'Funded Volume':'Income Received'}</span><input type="number" min="0" step={key==='transactions'?'1':'0.01'} value={opening[key]} onChange={e=>setOpening(v=>({...v,[key]:Number(e.target.value)}))} className="w-full rounded-[8px] border border-[#ded4ca] bg-white px-3 py-2 text-sm"/></label>)}
         </div>
         <p className="mt-3 text-xs leading-5 text-[#746b62]">Choose the end of a completed week when possible. Weekly closeouts beginning on or before this date are excluded to avoid double-counting; later weeks continue adding to your totals.</p>
@@ -133,22 +133,22 @@ export default function OriginatorEngineProgress(){
     </div>
 
     <div className="mt-4 grid gap-4 lg:grid-cols-2">
-      <section className="rounded-2xl border border-[#d8dee8] bg-white p-[18px]">
-        <div className="flex items-start justify-between gap-4"><div><Kicker>Production Trend</Kicker><div className="text-xl font-extrabold">Monthly Production</div><p className="mt-1 text-xs text-[#6b7280]">Volume and income from recorded weekly closeouts after any starting-production cutoff.</p></div><div className="text-[10px] text-[#6b7280]">NAVY Volume · COPPER Income</div></div>
-        <div className="mt-6 flex h-[220px] items-end gap-4 border-b border-[#d8dee8] px-2">
-          {recentMonths.map(m=><div key={m.label} className="flex h-full flex-1 items-end justify-center gap-1"><div className="w-[18px] rounded-t bg-[#1f4b7a]" style={{height:m.volume>0?Math.max(3,m.volume/maxVolume*100):0+'%'}} title={money(m.volume)}/><div className="w-[18px] rounded-t bg-[#a26028]" style={{height:m.income>0?Math.max(3,m.income/maxIncome*100):0+'%'}} title={money(m.income)}/></div>)}
+      <section className="rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
+        <div className="flex items-start justify-between gap-4"><div><Kicker>Production Trend</Kicker><div className="text-xl font-extrabold">Monthly Production</div><p className="mt-1 text-xs text-[#746b62]">Volume and income from recorded weekly closeouts after any starting-production cutoff.</p></div><div className="text-[10px] text-[#746b62]">COPPER Volume · BROWN Income</div></div>
+        <div className="mt-6 flex h-[220px] items-end gap-4 border-b border-[#e3d8cd] px-2">
+          {recentMonths.map(m=><div key={m.label} className="flex h-full flex-1 items-end justify-center gap-1"><div className="w-[18px] rounded-t bg-[#a26028]" style={{height:(m.volume>0?Math.max(3,m.volume/maxVolume*100):0)+'%'}} title={money(m.volume)}/><div className="w-[18px] rounded-t bg-[#80532c]" style={{height:(m.income>0?Math.max(3,m.income/maxIncome*100):0)+'%'}} title={money(m.income)}/></div>)}
         </div>
-        <div className="mt-2 grid grid-cols-6 gap-4 text-center text-[10px] font-bold text-[#6b7280]">{recentMonths.map(m=><span key={m.label}>{m.label}</span>)}</div>
+        <div className="mt-2 grid grid-cols-6 gap-4 text-center text-[10px] font-bold text-[#746b62]">{recentMonths.map(m=><span key={m.label}>{m.label}</span>)}</div>
       </section>
 
-      <section className="rounded-2xl border border-[#d8dee8] bg-white p-[18px]">
-        <Kicker>Current Month</Kicker><div className="text-xl font-extrabold">Prospecting Progress</div><p className="mt-1 text-xs text-[#6b7280]">Monthly pace based on your weekly activity standards.</p>
-        <div className="mt-5 space-y-4">{weeklyGoals.map(([label,key,goal])=>{const target=Number(settings[goal])*monthlyWeeks;const p=pct(monthTotals[key],target);return <div key={key}><div className="mb-1 flex justify-between gap-3 text-xs"><strong>{label}</strong><strong>{monthTotals[key]} / {target}</strong></div><div className="h-2.5 overflow-hidden rounded-full bg-[#e9edf2]"><div className="h-full rounded-full bg-[#1f4b7a]" style={{width:p+'%'}}/></div></div>})}</div>
+      <section className="rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
+        <Kicker>Current Month</Kicker><div className="text-xl font-extrabold">Prospecting Progress</div><p className="mt-1 text-xs text-[#746b62]">Monthly pace based on your weekly activity standards.</p>
+        <div className="mt-5 space-y-4">{weeklyGoals.map(([label,key,goal])=>{const target=Number(settings[goal])*monthlyWeeks;const p=pct(monthTotals[key],target);return <div key={key}><div className="mb-1 flex justify-between gap-3 text-xs"><strong>{label}</strong><strong>{monthTotals[key]} / {target}</strong></div><div className="h-2.5 overflow-hidden rounded-full bg-[#eee6dd]"><div className="h-full rounded-full bg-[#a26028]" style={{width:p+'%'}}/></div></div>})}</div>
       </section>
     </div>
 
     <div className="mt-4 grid gap-4 lg:grid-cols-[1.15fr_.85fr]">
-      <section className="rounded-2xl border border-[#d8dee8] bg-white p-[18px]">
+      <section className="rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
         <Kicker>Business Development</Kicker><div className="text-xl font-extrabold">This Month</div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Mini label="New Realtors" value={monthTotals.newRealtors} goal={Number(settings.monthlyRealtors)}/>
@@ -157,20 +157,20 @@ export default function OriginatorEngineProgress(){
           <Mini label="Gifts" value={monthTotals.gifts} goal={Number(settings.monthlyGifts)}/>
         </div>
       </section>
-      <section className="rounded-2xl border border-[#d8dee8] bg-white p-[18px]">
+      <section className="rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
         <Kicker>Results</Kicker><div className="text-xl font-extrabold">Leads & Deals</div>
         <div className="mt-4 grid grid-cols-2 gap-3"><Big label="Leads This Month" value={monthTotals.leads}/><Big label="Deals This Month" value={monthTotals.deals}/></div>
       </section>
     </div>
 
-    <section className="mt-4 rounded-2xl border border-[#d8dee8] bg-white p-[18px]">
-      <Kicker>Greatness Weeks</Kicker><div className="text-xl font-extrabold">Consistency</div><p className="mt-1 text-xs text-[#6b7280]">Finalized weeks that met every active weekly activity target.</p>
-      {finalizedWeeks.length===0?<p className="mt-4 text-sm text-[#6b7280]">Finalize your first week to start building the history.</p>:<div className="mt-4 grid gap-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8">{finalizedWeeks.map(({c,complete})=><div key={c.weekStart} className={'rounded-[10px] border p-3 text-center '+(complete?'border-[#bfd0df] bg-[#eef4fa]':'border-[#d8dee8] bg-white')}><div className={'text-sm font-black '+(complete?'text-[#1f4b7a]':'text-[#1f2937]')}>{complete?'✓':'—'}</div><div className="mt-1 text-[9px] text-[#6b7280]">{new Date(c.weekStart+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})}</div></div>)}</div>}
+    <section className="mt-4 rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
+      <Kicker>Greatness Weeks</Kicker><div className="text-xl font-extrabold">Consistency</div><p className="mt-1 text-xs text-[#746b62]">Finalized weeks that met every active weekly activity target.</p>
+      {finalizedWeeks.length===0?<p className="mt-4 text-sm text-[#746b62]">Finalize your first week to start building the history.</p>:<div className="mt-4 grid gap-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8">{finalizedWeeks.map(({c,complete})=><div key={c.weekStart} className={'rounded-[10px] border p-3 text-center '+(complete?'border-[#dbc4ab] bg-[#f6eee7]':'border-[#e3d8cd] bg-white')}><div className={'text-sm font-black '+(complete?'text-[#a26028]':'text-[#38312b]')}>{complete?'✓':'—'}</div><div className="mt-1 text-[9px] text-[#746b62]">{new Date(c.weekStart+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})}</div></div>)}</div>}
     </section>
   </main>
 }
 
-function GoalCard({label,actual,goal,percent}:{label:string,actual:string,goal:string,percent:number}){return <section className="relative overflow-hidden rounded-2xl border border-[#d8dee8] bg-white p-[18px]"><div className="absolute inset-y-0 left-0 w-1 bg-[#1f4b7a]"/><Kicker>{label}</Kicker><div className="mt-2 flex items-end justify-between gap-4"><div><div className="text-[29px] font-black">{actual}</div><div className="mt-1 text-[11px] text-[#6b7280]">Goal: {goal}</div></div><div className="text-xl font-black text-[#1f4b7a]">{percent}%</div></div><div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[#e9edf2]"><div className="h-full rounded-full bg-[#1f4b7a]" style={{width:percent+'%'}}/></div></section>}
-function Mini({label,value,goal}:{label:string,value:number,goal:number}){return <div className="rounded-xl bg-[#f7f9fb] p-3"><div className="text-[10px] font-extrabold uppercase tracking-[.06em] text-[#6b7280]">{label}</div><div className="mt-1 text-xl font-extrabold">{value} / {goal}</div></div>}
-function Big({label,value}:{label:string,value:number}){return <div className="rounded-xl bg-[#f7f9fb] p-4"><div className="text-[10px] font-extrabold uppercase tracking-[.06em] text-[#6b7280]">{label}</div><div className="mt-1 text-3xl font-black">{value}</div></div>}
-function Kicker({children}:{children:React.ReactNode}){return <div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#6b7280]">{children}</div>}
+function GoalCard({label,actual,goal,percent}:{label:string,actual:string,goal:string,percent:number}){return <section className="relative overflow-hidden rounded-2xl border border-[#e3d8cd] bg-white p-[18px]"><div className="absolute inset-y-0 left-0 w-1 bg-[#a26028]"/><Kicker>{label}</Kicker><div className="mt-2 flex items-end justify-between gap-4"><div><div className="text-[29px] font-black">{actual}</div><div className="mt-1 text-[11px] text-[#746b62]">Goal: {goal}</div></div><div className="text-xl font-black text-[#a26028]">{percent}%</div></div><div className="mt-4 h-2.5 overflow-hidden rounded-full bg-[#eee6dd]"><div className="h-full rounded-full bg-[#a26028]" style={{width:percent+'%'}}/></div></section>}
+function Mini({label,value,goal}:{label:string,value:number,goal:number}){return <div className="rounded-xl bg-[#faf9f7] p-3"><div className="text-[10px] font-extrabold uppercase tracking-[.06em] text-[#746b62]">{label}</div><div className="mt-1 text-xl font-extrabold">{value} / {goal}</div></div>}
+function Big({label,value}:{label:string,value:number}){return <div className="rounded-xl bg-[#faf9f7] p-4"><div className="text-[10px] font-extrabold uppercase tracking-[.06em] text-[#746b62]">{label}</div><div className="mt-1 text-3xl font-black">{value}</div></div>}
+function Kicker({children}:{children:React.ReactNode}){return <div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#746b62]">{children}</div>}
