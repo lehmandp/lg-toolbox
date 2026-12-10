@@ -1,6 +1,6 @@
 import type {Tool} from '@/lib/types'
 
-/** The four bundled modules are available without a user_tools install row. */
+/** The four starter apps are installed once for each LO; users may uninstall them. */
 export const CORE_MODULES=[
  {name:'Originator Engine',description:'Prospecting, goals, activity and production.',path:'/originator-engine'},
  {name:'Realtor Partner Engine',description:'Realtor relationships and outreach.',path:'/realtor-partner-engine'},
@@ -20,5 +20,5 @@ export function marketplaceSection(tool:Pick<Tool,'tool_type'|'category'>):Marke
  return tool.tool_type==='external'?'external':tool.category==='Native Module'?'modules':'tools'
 }
 export function sectionName(section:MarketplaceSection){
- return section==='modules'?'Native Module':section==='external'?'External App':'Tool'
+ return section==='modules'?'Native App':section==='external'?'External App':'Tool'
 }
