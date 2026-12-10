@@ -1,5 +1,6 @@
 'use client'
 
+import { Fragment } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useWorkspaceNavigation } from '@/components/workspace-module-nav-context'
@@ -17,12 +18,13 @@ export default function OriginatorEngineNav() {
   return (
     <div className="mb-[18px] flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-[#e3d8cd] bg-white px-3 py-2.5">
       <div className="text-sm font-black">Originator Engine</div>
-      <nav className="flex flex-wrap gap-1.5">
+      <nav className="flex flex-wrap items-center gap-1.5">
         {links.map(([label, href]) => {
           const active = (workspace?.path ?? pathname) === href
           return (
+            <Fragment key={href}>
+              {label === 'Goals' && <span aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-[#d8c9b9]" />}
             <Link
-              key={href}
               href={href}
               onClick={workspace ? (e)=>{e.preventDefault();workspace.openPath(href)} : undefined}
               className={
@@ -32,6 +34,7 @@ export default function OriginatorEngineNav() {
             >
               {label}
             </Link>
+            </Fragment>
           )
         })}
       </nav>
