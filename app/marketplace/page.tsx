@@ -1,3 +1,4 @@
+import { getTeamIdentity } from '@/lib/team/identity'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import Header from '@/components/header'
@@ -12,6 +13,7 @@ export default async function MarketplacePage() {
   const supabase = await createClient()
   const viewer = await getViewer()
   if (!viewer) redirect('/login?next=/marketplace')
+  if (!(await getTeamIdentity(viewer.user,viewer.isAdmin)).isLoanOfficer) redirect('/workspace')
 
   const catalog = createAdminClient()
   const { data: tools, error: toolsError } = await catalog
