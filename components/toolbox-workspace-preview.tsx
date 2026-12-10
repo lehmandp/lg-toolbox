@@ -4,11 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { Tool } from '@/lib/types'
 import InlineNativeModule, { isInlineNativeModule } from '@/components/workspace-native-modules'
+import TasksModule from '@/components/tasks-module'
 
 type Tab = { id: string; name: string; href: string; kind: 'home' | 'module' | 'tool' | 'directory' }
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
-type SimpleTask = { id: number; title: string; done: boolean }
-type Project = { id: number; title: string; category: 'Business' | 'Personal'; impact: number; speed: number; done: boolean }
 const fixedModules = [
   { name: 'Originator Engine', href: '/originator-engine' },
   { name: 'Realtor Partner Engine', href: '/realtor-partner-engine' },
@@ -18,18 +17,7 @@ const fixedModules = [
 
 export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }) {
   const [active, setActive] = useState('home')
-  const [tabs, setTabs] = useState<Tab[]>([{ id: 'home', name: 'Home', href: '/workspace', kind: 'home' }])
-  const [taskView, setTaskView] = useState<'today' | 'projects'>('today')
-  const [tasks, setTasks] = useState<SimpleTask[]>([])
-  const [hydrated, setHydrated] = useState(false)
-  const [projects, setProjects] = useState<Project[]>([])
-  const [projectTitle, setProjectTitle] = useState('')
-  const [projectCategory, setProjectCategory] = useState<'Business' | 'Personal'>('Business')
-  const [projectFilter, setProjectFilter] = useState<'Business' | 'Personal'>('Business')
-  const [impact, setImpact] = useState(8)
-  const [speed, setSpeed] = useState(7)
-  const [editingProject, setEditingProject] = useState<number | null>(null)
-  const [nextTask, setNextTask] = useState('')
+  const [tabs, setTabs] = useState<Tab[]>([{ id: 'home', name: 'Toolbox AI', href: '/workspace', kind: 'home' }])
   const [prompt, setPrompt] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [chatId, setChatId] = useState<string | null>(null)
@@ -45,24 +33,6 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
   useEffect(() => {
     fetch('/api/ai/settings').then(r => r.json()).then(s => setConnected(s.connected === true)).catch(() => setConnected(false))
     try {
-      const saved = window.localStorage.getItem('lg-workspace-preview-tasks')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed)) setTasks(parsed.filter(t => typeof t.title === 'string' && typeof t.id === 'number' && typeof t.done === 'boolean').slice(0, 100))
-      }
-      const previousProjects = window.localStorage.getItem('lg-workspace-preview-projects')
-      if (previousProjects) {
-        const parsedProjects = JSON.parse(previousProjects)
-        if (Array.isArray(parsedProjects)) setProjects(parsedProjects.filter(p => (
-          typeof p.id === 'number' && typeof p.title === 'string' &&
-          ['Business', 'Personal'].includes(p.category) &&
-          Number.isInteger(p.impact) && p.impact >= 1 && p.impact <= 10 &&
-          Number.isInteger(p.speed) && p.speed >= 1 && p.speed <= 10 &&
-          typeof p.done === 'boolean'
-        )).slice(0, 100))
-      }
-    } catch { /* Preview browser storage is optional. */ }
-    try {
       const savedFavorites = window.localStorage.getItem('lg-workspace-preview-favorites')
       if (savedFavorites !== null) {
         const parsed = JSON.parse(savedFavorites)
@@ -71,8 +41,6 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
     } catch { /* Optional. */ }
     setHydrated(true)
   }, [])
-  useEffect(() => { if(!hydrated)return;try { window.localStorage.setItem('lg-workspace-preview-tasks', JSON.stringify(tasks)) } catch { /* Optional. */ } }, [tasks, hydrated])
-  useEffect(() => { if(!hydrated)return;try { window.localStorage.setItem('lg-workspace-preview-projects', JSON.stringify(projects)) } catch { /* Optional. */ } }, [projects, hydrated])
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [messages, busy])
   useEffect(() => { if (!hydrated || favoriteIds===null) return; try { window.localStorage.setItem('lg-workspace-preview-favorites', JSON.stringify(favoriteIds)) } catch { /* Optional. */ } }, [favoriteIds, hydrated])
 
@@ -157,29 +125,6 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
     setTabs(old => old.filter(t => t.id !== id))
     if (active === id) setActive('home')
   }
-  const addTask = () => {
-    const title = nextTask.trim()
-    if (!title) return
-    setTasks(old => [...old, { id: Date.now(), title, done: false }])
-    setNextTask('')
-  }
-  const saveProject = () => {
-    const title = projectTitle.trim()
-    if (!title) return
-    if (editingProject != null) {
-      setProjects(old => old.map(p=>p.id===editingProject ? {...p,title,category:projectCategory,impact,speed}:p))
-    } else {
-      if (projects.filter(p=>p.category===projectCategory && !p.done).length>=25) {
-        setError('Complete or clear a project before adding more than 25 active projects in this category.')
-        return
-      }
-      setProjects(old => [...old, {id:Date.now(),title,category:projectCategory,impact,speed,done:false}])
-    }
-    setEditingProject(null);setProjectTitle('');setImpact(8);setSpeed(7);setError('')
-  }
-  const editProject = (project:Project) => {
-    setEditingProject(project.id);setProjectTitle(project.title);setProjectCategory(project.category);setImpact(project.impact);setSpeed(project.speed)
-  }
   async function send(text?: string) {
     const content = (text ?? prompt).trim()
     if (!content || busy) return
@@ -206,7 +151,8 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
   return <div className="flex min-h-[calc(100vh-73px)] bg-[#faf9f7] text-foreground">
     <aside className="hidden w-[232px] shrink-0 flex-col border-r border-[#e2ded8] bg-[#f2eee9] px-4 py-7 md:flex">
       <div className="px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Workspace</div>
-      <button onClick={() => setActive('home')} className={'mt-3 w-full px-3 py-2.5 text-left text-[13px] '+(active==='home'?'bg-white font-semibold text-primary':'text-[#4f4b47] hover:bg-white/70')}>Home</button>
+      <button onClick={() => setActive('home')} className={'mt-3 w-full px-3 py-2.5 text-left text-[13px] '+(active==='home'?'bg-white font-semibold text-primary':'text-[#4f4b47] hover:bg-white/70')}>Toolbox AI</button>
+      <button onClick={() => open("Tasks", "/tasks", "module")} className={"mt-1 w-full px-3 py-2.5 text-left text-[13px] "+(active==="/tasks"?"bg-white font-semibold text-primary":"text-[#4f4b47] hover:bg-white/70")}>Tasks</button>
       <div className="mt-8 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Native modules</div>
       <div className="mt-3 space-y-0.5">{moduleLinks.map(m => <button key={m.href} onClick={() => openNative(m.name,m.href,'module')} className={'w-full px-3 py-2.5 text-left text-[12px] '+(active===m.href?'bg-white font-semibold text-primary':'text-[#4f4b47] hover:bg-white/70')}>{m.name}</button>)}</div>
       <div className="mt-7 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">External apps</div>
@@ -224,9 +170,10 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
         {tabs.map(t => <div key={t.id} className={'flex shrink-0 items-center border-b-2 '+(active===t.id?'border-primary text-foreground':'border-transparent text-[#777]')}>{t.id!=='home'&&<button aria-label={'Close '+t.name} title={'Close '+t.name} onClick={()=>close(t.id)} className="pl-2 text-sm text-[#999] hover:text-primary">×</button>}<button className="px-3 py-3 text-xs" onClick={()=>setActive(t.id)}>{t.name}</button>{t.id!=='home' && t.kind!=='directory' && <button title={'Open '+t.name+' in new browser tab'} aria-label={'Open '+t.name+' in new browser tab'} onClick={()=>openNewWindow(t.href)} className="pr-2 text-xs text-[#777] hover:text-primary">↗</button>}</div>)}
       </nav>
       <div className="flex flex-wrap gap-2 border-b border-[#e9e5df] bg-white p-2 md:hidden">
+        <button onClick={()=>open('Tasks','/tasks','module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">Tasks</button>
         {fixedModules.map(m=><button key={m.href} onClick={()=>openNative(m.name,m.href,'module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">{m.name}</button>)}
       </div>
-      <div style={{display:active==='home'?'block':'none'}}><main className="mx-auto grid max-w-[1180px] gap-10 px-5 py-9 lg:grid-cols-[minmax(0,1fr)_286px] lg:px-9 lg:py-14">
+      <div style={{display:active==='home'?'block':'none'}}><main className="mx-auto max-w-[1000px] px-6 py-10 lg:px-12 lg:py-16">
         <section className="flex min-h-[540px] flex-col">
           <div className="text-[11px] font-medium uppercase tracking-[.16em] text-primary">Toolbox AI</div>
           <h1 className="mt-5 text-[34px] font-medium tracking-[-1.2px] md:text-[43px]">What are we working on today?</h1>
@@ -241,34 +188,9 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
             {!connected&&<p className="mt-3 text-xs text-primary"><Link className="underline" href="/toolbox-ai/connect">Connect Toolbox AI</Link> to begin.</p>}
           </form>
         </section>
-        <aside className="border-t border-[#e4ded7] pt-7 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-1">
-          <div className="flex items-center justify-between"><h2 className="text-base font-semibold">My tasks</h2>{taskView==='today'?<button onClick={()=>setTasks(old=>old.filter(t=>!t.done))} className="text-[11px] text-primary">Clear done</button>:<button onClick={()=>setProjects(old=>old.filter(p=>!p.done))} className="text-[11px] text-primary">Clear done</button>}</div>
-          <div className="mt-6 flex border-b border-[#dfd9d2]"><button onClick={()=>setTaskView('today')} className={'mr-5 pb-3 text-xs '+(taskView==='today'?'border-b-2 border-primary font-semibold':'text-muted-foreground')}>Today</button><button onClick={()=>setTaskView('projects')} className={'pb-3 text-xs '+(taskView==='projects'?'border-b-2 border-primary font-semibold':'text-muted-foreground')}>Projects</button></div>
-          {taskView==='today'? <><div className="mt-4 space-y-1">{tasks.length===0&&<p className="py-6 text-xs leading-6 text-muted-foreground">Your list is clear. Add something you want to accomplish today.</p>}{tasks.map(t=><label key={t.id} className="flex items-start gap-3 border-b border-[#ece8e3] py-3 text-xs"><input type="checkbox" checked={t.done} onChange={e=>setTasks(old=>old.map(x=>x.id===t.id?{...x,done:e.target.checked}:x))} className="mt-0.5 accent-[#a26028]"/><span className={t.done?'flex-1 text-[#aaa] line-through':'flex-1'}>{t.title}</span><button onClick={e=>{e.preventDefault();setTasks(old=>old.filter(x=>x.id!==t.id))}} className="text-[#999]">×</button></label>)}</div><form onSubmit={e=>{e.preventDefault();addTask()}} className="mt-4 flex border-b border-[#d6cfc6]"><input value={nextTask} onChange={e=>setNextTask(e.target.value)} placeholder="Add a to-do…" className="min-w-0 flex-1 bg-transparent py-3 text-xs outline-none"/><button className="text-xl text-primary" type="submit">+</button></form><p className="mt-4 text-[10px] leading-5 text-[#999]">Preview tasks are stored in this browser only. AI cannot edit them yet.</p></>:<div className="mt-4">
-            <div className="mb-4 flex gap-4 border-b border-[#ece8e3] pb-3">{(['Business','Personal'] as const).map(c=><button key={c} onClick={()=>{setProjectFilter(c);if(editingProject==null)setProjectCategory(c)}} className={'text-xs '+(projectFilter===c?'font-semibold text-primary':'text-muted-foreground')}>{c}</button>)}</div>
-            <p className="text-[11px] leading-5 text-muted-foreground">Impact + speed = priority (maximum 20). Work the highest-ranked projects first.</p>
-            <div className="mt-4 space-y-2">{projects.filter(p=>p.category===projectFilter).sort((a,b)=>Number(a.done)-Number(b.done)||(b.impact+b.speed)-(a.impact+a.speed)).map(p=><div key={p.id} className="border-b border-[#ece8e3] pb-3">
-              <div className="flex items-start gap-2"><input type="checkbox" className="mt-1 accent-[#a26028]" checked={p.done} onChange={e=>setProjects(old=>old.map(x=>x.id===p.id?{...x,done:e.target.checked}:x))}/><div className="min-w-0 flex-1"><div className={'text-xs leading-5 '+(p.done?'text-muted-foreground line-through':'')}>{p.title}</div><div className="mt-1 text-[10px] text-muted-foreground">Impact {p.impact} + Speed {p.speed} = <strong className="text-primary">{p.impact+p.speed}</strong></div></div><button onClick={()=>editProject(p)} className="text-[11px] text-primary">Edit</button><button aria-label={'Delete '+p.title} onClick={()=>setProjects(old=>old.filter(x=>x.id!==p.id))} className="text-[13px] text-[#999]">×</button></div>
-            </div>)}
-            {projects.filter(p=>p.category===projectFilter).length===0&&<p className="py-4 text-xs text-muted-foreground">No projects yet.</p>}
-            </div>
-            <form onSubmit={e=>{e.preventDefault();saveProject()}} className="mt-5 space-y-3 border-t border-[#dfd9d2] pt-4">
-              <label className="block text-[11px] font-semibold">{editingProject!=null?'Edit project':'Add project'}</label>
-              <input aria-label="Project title" value={projectTitle} onChange={e=>setProjectTitle(e.target.value)} placeholder="Project name…" maxLength={180} className="w-full border border-[#ded7cf] bg-white px-2 py-2 text-xs"/>
-              <select aria-label="Project category" value={projectCategory} onChange={e=>setProjectCategory(e.target.value as 'Business'|'Personal')} className="w-full border border-[#ded7cf] bg-white px-2 py-2 text-xs"><option>Business</option><option>Personal</option></select>
-              <div className="flex items-center justify-between text-[11px]"><label htmlFor="project-impact">Impact</label><strong>{impact}/10</strong></div>
-              <input id="project-impact" type="range" min={1} max={10} value={impact} onChange={e=>setImpact(Number(e.target.value))} className="w-full accent-[#a26028]"/>
-              <div className="flex items-center justify-between text-[11px]"><label htmlFor="project-speed">Implementation speed</label><strong>{speed}/10</strong></div>
-              <input id="project-speed" type="range" min={1} max={10} value={speed} onChange={e=>setSpeed(Number(e.target.value))} className="w-full accent-[#a26028]"/>
-              <div className="flex items-center justify-between border-t border-[#eee8e2] pt-2 text-xs"><span>Priority score</span><strong>{impact+speed}/20</strong></div>
-              <div className="flex gap-2"><button disabled={!projectTitle.trim()} type="submit" className="flex-1 bg-primary px-3 py-2 text-xs text-white disabled:opacity-40">{editingProject!=null?'Save changes':'Add project'}</button>{editingProject!=null&&<button type="button" onClick={()=>{setEditingProject(null);setProjectTitle('');setImpact(8);setSpeed(7)}} className="px-2 text-xs text-muted-foreground">Cancel</button>}</div>
-              <p className="text-[10px] text-muted-foreground">Preview only: projects are saved in this browser, not yet synchronized across devices.</p>
-            </form>
-          </div>}
-        </aside>
       </main></div>
       {tabs.filter(t => t.id !== 'home').map(tab => <div key={tab.id} style={{display:active===tab.id?'block':'none'}} className="min-w-0">
-        {tab.kind === 'directory' ? <main className="mx-auto max-w-4xl px-6 py-10">
+        {tab.href === '/tasks' ? <TasksModule /> : tab.kind === 'directory' ? <main className="mx-auto max-w-4xl px-6 py-10">
           <h1 className="mb-2">{tab.name}</h1>
           <p className="mb-5 text-sm text-muted-foreground">Your saved items. Pin up to five favorites per section in the sidebar, or find more in Marketplace.</p>
           <input aria-label={'Search '+tab.name} value={active===tab.id?directorySearch:''} onChange={e=>setDirectorySearch(e.target.value)} placeholder="Search saved items…" className="mb-6 w-full border border-[#ddd7d0] bg-white px-3 py-2.5 text-sm outline-none focus:border-primary"/>
