@@ -90,11 +90,15 @@ export default function OriginatorEngineActivity() {
       const key=dateKey(s); const list=starts.get(key)??[]; list.push(r); starts.set(key,list)
     })
     Object.keys(settings.weeklyCloseouts??{}).forEach(key=>{if(!starts.has(key))starts.set(key,[])})
+    Object.entries(settings.dailyNotes??{}).filter(([day,note])=>Boolean(note?.trim())&&new Date(day+'T12:00:00')<currentStart).forEach(([day])=>{
+      const key=dateKey(startOfWeek(new Date(day+'T12:00:00')))
+      if(!starts.has(key))starts.set(key,[])
+    })
     return [...starts.entries()].sort(([a],[b])=>b.localeCompare(a)).map(([key,entries])=>{
       const start=new Date(key+'T12:00:00'), end=endOfWeek(start)
-      return {key,start,end,entries,totals:aggregate(entries),closeout:settings.weeklyCloseouts?.[key]}
+      return {key,start,end,entries,totals:aggregate(entries),closeout:settings.weeklyCloseouts?.[key],notes:Object.entries(settings.dailyNotes??{}).filter(([day,note])=>Boolean(note?.trim())&&new Date(day+'T12:00:00')>=start&&new Date(day+'T12:00:00')<=end).sort(([a],[b])=>a.localeCompare(b))}
     })
-  },[rows,settings.weeklyCloseouts,currentStart])
+  },[rows,settings.weeklyCloseouts,settings.dailyNotes,currentStart])
 
   function updateMetric(key:typeof activityKeys[number],value:number){setForm(f=>({...f,[key]:value}))}
 
@@ -187,7 +191,7 @@ export default function OriginatorEngineActivity() {
       <section className="rounded-2xl border border-[#d8dee8] bg-white p-[18px]">
         <div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#6b7280]">Daily Journal</div>
         <div className="text-xl font-extrabold">Today’s Notes</div>
-        <p className="mt-1 text-xs leading-5 text-[#6b7280]">Who did you talk to? What happened? What do you want to remember?</p>
+        <p className="mt-1 text-xs leading-5 text-[#6b7280]">Who did you talk to? What happened? What do you want to remember? Saved notes remain available under Previous Weeks.</p>
         <textarea className={input+' mt-3 min-h-[110px]'} value={dailyNote} onChange={e=>setDailyNote(e.target.value)} placeholder="Talked with Sarah Smith. Discussed her new listing and VA buyers..." />
         <div className="mt-3 flex items-center gap-3"><button onClick={saveDailyNote} className="rounded-[10px] border border-[#1f4b7a] bg-white px-4 py-2.5 text-sm font-bold text-[#1f4b7a]">Save Daily Notes</button>{noteSaved&&<span className="text-sm font-bold text-[#315d36]">Saved.</span>}</div>
       </section>
@@ -207,7 +211,35 @@ export default function OriginatorEngineActivity() {
       <div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#6b7280]">Archive</div>
       <div className="text-xl font-extrabold">Previous Weeks</div>
       <p className="mt-1 text-xs text-[#6b7280]">Older weeks stay collapsed below. Finalized production feeds Progress automatically.</p>
-      <div className="mt-4 space-y-2">{archive.map(w=><details key={w.key} className="rounded-xl border border-[#d8dee8]"><summary className="cursor-pointer list-none p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><div className="text-sm font-extrabold">{prettyWeek(w.start,w.end)}</div><div className="mt-2 flex flex-wrap gap-2">{activityKeys.filter(k=>w.totals[k]>0).slice(0,6).map(k=><span key={k} className="rounded-[8px] bg-[#eef4fa] px-2.5 py-1 text-[10px] font-bold text-[#1f4b7a]">{w.totals[k]} {metricLabels[k]}</span>)}</div></div><span className="text-[10px] font-bold text-[#6b7280]">{w.closeout?'Finalized':'Open'} · View ↓</span></div></summary>{w.closeout&&<div className="border-t border-[#d8dee8] p-4"><div className="grid gap-3 sm:grid-cols-3"><Mini label="Transactions" value={String(w.closeout.transactions)}/><Mini label="Closed Volume" value={'$'+w.closeout.volume.toLocaleString()}/><Mini label="Income Received" value={'$'+w.closeout.income.toLocaleString()}/></div>{w.closeout.notes&&<div className="mt-3 rounded-[10px] bg-[#f7f9fb] p-3 text-xs text-[#4b5563]">{w.closeout.notes}</div>}</div>}</details>)}</div>
+      <div className="mt-4 space-y-2">{archive.map(w=><details key={w.key} className="rounded-xl border border-[#d8dee8]"><summary className="cursor-pointer list-none p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><div className="text-sm font-extrabold">{prettyWeek(w.start,w.end)}</div><div className="mt-2 flex flex-wrap gap-2">{activityKeys.filter(k=>w.totals[k]>0).slice(0,6).map(k=><span key={k} className="rounded-[8px] bg-[#eef4fa] px-2.5 py-1 text-[10px] font-bold text-[#1f4b7a]">{w.totals[k]} {metricLabels[k]}</span>)}</div></div><span className="text-[10px] font-bold text-[#6b7280]">{w.closeout?'Finalized':'Open'} · {w.notes.length} daily notes · View ↓</span></div></summary><div className="border-t border-[#e3d8cd] p-4">
+               {w.closeout&&<><p className="mb-3 text-xs font-bold text-[#80532c]">Finalized Production</p><div className="grid gap-3 sm:grid-cols-3"><Mini label="Transactions" value={String(w.closeout.transactions)}/><Mini label="Closed Volume" value={'</details>)}</div>
+    </section>
+  </main>
+}
+
+function CloseoutForm({closeout,setCloseout,onFinalize,busy}:{closeout:{transactions:number,volume:number,income:number,notes:string},setCloseout:React.Dispatch<React.SetStateAction<{transactions:number,volume:number,income:number,notes:string}>>,onFinalize:()=>void,busy:boolean}){
+  return <div className="mt-5 border-t border-[#eadfce] pt-4"><div className="grid gap-3 md:grid-cols-3"><NumberBox label="Transactions Closed" value={closeout.transactions} onChange={v=>setCloseout(c=>({...c,transactions:v}))}/><NumberBox label="Closed Volume" value={closeout.volume} onChange={v=>setCloseout(c=>({...c,volume:v}))} prefix="$"/><NumberBox label="Income Received" value={closeout.income} onChange={v=>setCloseout(c=>({...c,income:v}))} prefix="$"/></div><label className="mt-4 block"><span className="mb-1 block text-[10px] font-extrabold uppercase tracking-[.06em] text-[#6b7280]">Final Week Notes</span><textarea className={input+' min-h-[90px]'} value={closeout.notes} onChange={e=>setCloseout(c=>({...c,notes:e.target.value}))} placeholder="Anything worth carrying forward into next week?"/></label><button onClick={onFinalize} disabled={busy} className="mt-4 rounded-[10px] bg-[#1f4b7a] px-5 py-3 text-sm font-bold text-white disabled:opacity-60">{busy?'Finalizing…':'Finalize Week'}</button></div>
+}
+function NumberBox({label,value,onChange,prefix}:{label:string,value:number,onChange:(v:number)=>void,prefix?:string}){return <label><span className="mb-1 block text-[10px] font-extrabold uppercase tracking-[.06em] text-[#6b7280]">{label}</span><div className="flex items-center rounded-[10px] border border-[#d8dee8] bg-white px-3">{prefix&&<span className="mr-1 text-sm text-[#6b7280]">{prefix}</span>}<input type="number" min="0" className="w-full bg-transparent py-2.5 text-sm outline-none" value={value} onChange={e=>onChange(Number(e.target.value))}/></div></label>}
+function Focus({title,copy}:{title:string,copy:string}){return <div className="rounded-[10px] border border-[#d8dee8] bg-white p-3"><div className="mb-1 text-[10px] font-extrabold uppercase tracking-[.06em] text-[#6b7280]">{title}</div><div className="whitespace-pre-line text-[13px] leading-relaxed">{copy}</div></div>}
+function Mini({label,value}:{label:string,value:string}){return <div className="rounded-[10px] bg-[#f7f9fb] p-3"><div className="text-[10px] font-extrabold uppercase tracking-[.07em] text-[#6b7280]">{label}</div><div className="mt-1 text-lg font-extrabold">{value}</div></div>}
+const input='w-full rounded-[10px] border border-[#d8dee8] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#1f4b7a]'
++w.closeout.volume.toLocaleString()}/><Mini label="Income Received" value={'</details>)}</div>
+    </section>
+  </main>
+}
+
+function CloseoutForm({closeout,setCloseout,onFinalize,busy}:{closeout:{transactions:number,volume:number,income:number,notes:string},setCloseout:React.Dispatch<React.SetStateAction<{transactions:number,volume:number,income:number,notes:string}>>,onFinalize:()=>void,busy:boolean}){
+  return <div className="mt-5 border-t border-[#eadfce] pt-4"><div className="grid gap-3 md:grid-cols-3"><NumberBox label="Transactions Closed" value={closeout.transactions} onChange={v=>setCloseout(c=>({...c,transactions:v}))}/><NumberBox label="Closed Volume" value={closeout.volume} onChange={v=>setCloseout(c=>({...c,volume:v}))} prefix="$"/><NumberBox label="Income Received" value={closeout.income} onChange={v=>setCloseout(c=>({...c,income:v}))} prefix="$"/></div><label className="mt-4 block"><span className="mb-1 block text-[10px] font-extrabold uppercase tracking-[.06em] text-[#6b7280]">Final Week Notes</span><textarea className={input+' min-h-[90px]'} value={closeout.notes} onChange={e=>setCloseout(c=>({...c,notes:e.target.value}))} placeholder="Anything worth carrying forward into next week?"/></label><button onClick={onFinalize} disabled={busy} className="mt-4 rounded-[10px] bg-[#1f4b7a] px-5 py-3 text-sm font-bold text-white disabled:opacity-60">{busy?'Finalizing…':'Finalize Week'}</button></div>
+}
+function NumberBox({label,value,onChange,prefix}:{label:string,value:number,onChange:(v:number)=>void,prefix?:string}){return <label><span className="mb-1 block text-[10px] font-extrabold uppercase tracking-[.06em] text-[#6b7280]">{label}</span><div className="flex items-center rounded-[10px] border border-[#d8dee8] bg-white px-3">{prefix&&<span className="mr-1 text-sm text-[#6b7280]">{prefix}</span>}<input type="number" min="0" className="w-full bg-transparent py-2.5 text-sm outline-none" value={value} onChange={e=>onChange(Number(e.target.value))}/></div></label>}
+function Focus({title,copy}:{title:string,copy:string}){return <div className="rounded-[10px] border border-[#d8dee8] bg-white p-3"><div className="mb-1 text-[10px] font-extrabold uppercase tracking-[.06em] text-[#6b7280]">{title}</div><div className="whitespace-pre-line text-[13px] leading-relaxed">{copy}</div></div>}
+function Mini({label,value}:{label:string,value:string}){return <div className="rounded-[10px] bg-[#f7f9fb] p-3"><div className="text-[10px] font-extrabold uppercase tracking-[.07em] text-[#6b7280]">{label}</div><div className="mt-1 text-lg font-extrabold">{value}</div></div>}
+const input='w-full rounded-[10px] border border-[#d8dee8] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#1f4b7a]'
++w.closeout.income.toLocaleString()}/></div>{w.closeout.notes&&<div className="mt-3 rounded-[10px] bg-[#faf6f1] p-3 text-xs text-[#51473f]">{w.closeout.notes}</div>}</>}
+               <p className="mb-2 mt-4 text-xs font-bold text-[#80532c]">Daily Journal {w.notes.length>0?'('+w.notes.length+')':''}</p>
+               {w.notes.length? <div className="space-y-2">{w.notes.map(([day,note])=><div key={day} className="rounded-[10px] border border-[#ece4db] bg-[#faf9f7] px-4 py-3"><div className="text-[11px] font-bold text-[#80532c]">{prettyDate(day)}</div><p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#51473f]">{note}</p></div>)}</div>:<p className="text-xs text-[#746b62]">No daily notes saved for this week.</p>}
+              </div></details>)}</div>
     </section>
   </main>
 }
