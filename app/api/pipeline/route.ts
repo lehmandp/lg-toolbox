@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getViewer } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/server'
+import {withLoanOfficerTeamNames} from '@/lib/team/names'
 
 const schemaUnavailable=()=>NextResponse.json({error:'Team and pipeline database setup has not been activated.',setupRequired:true},{status:503})
 const statuses=['Submitted','Conditionally Approved','Resubmitted','Clear to Close','Docs Out','Docs Signed','Funded']
@@ -55,19 +56,20 @@ export async function GET(req:Request){
  ])
  if(loans.error||logs.error)return dbMissing(loans.error||logs.error)?schemaUnavailable():NextResponse.json({error:'Could not load pipeline'},{status:500})
  const [ownedWorkspaces,membershipRows]=await Promise.all([
-  db.from('toolbox_team_workspaces').select('id,name').eq('owner_user_id',viewer.user.id),
+  db.from('toolbox_team_workspaces').select('id,name,owner_user_id').eq('owner_user_id',viewer.user.id),
   db.from('toolbox_team_memberships').select('workspace_id,role,module_keys').eq('user_id',viewer.user.id)
  ])
  if(ownedWorkspaces.error||membershipRows.error)return NextResponse.json({error:'Could not load team contexts'},{status:500})
  const memberships=(membershipRows.data??[]).filter(m=>m.module_keys?.includes('pipeline'))
  const memberIds=memberships.map(m=>m.workspace_id)
- const others=memberIds.length?await db.from('toolbox_team_workspaces').select('id,name').in('id',memberIds):{data:[],error:null}
+ const others=memberIds.length?await db.from('toolbox_team_workspaces').select('id,name,owner_user_id').in('id',memberIds):{data:[],error:null}
  if(others.error)return NextResponse.json({error:'Could not load teams'},{status:500})
  const choices=[
   ...(ownedWorkspaces.data??[]).map(w=>({...w,role:'owner'})),
   ...(others.data??[]).filter(w=>!(ownedWorkspaces.data??[]).some(o=>o.id===w.id)).map(w=>({...w,role:memberships.find(m=>m.workspace_id===w.id)?.role??'viewer'}))
  ]
- return NextResponse.json({workspaceId:access.workspaceId,role:access.role,workspaces:choices,loans:loans.data??[],activity:logs.data??[]},{headers:{'Cache-Control':'no-store'}})
+ const namedChoices=await withLoanOfficerTeamNames(db,choices)
+ return NextResponse.json({workspaceId:access.workspaceId,role:access.role,workspaces:namedChoices,loans:loans.data??[],activity:logs.data??[]},{headers:{'Cache-Control':'no-store'}})
 }
 export async function POST(req:Request){
  const viewer=await getViewer()
