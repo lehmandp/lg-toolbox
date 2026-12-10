@@ -53,7 +53,7 @@ export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onL
   }else onOpenNative?.(tool.name,tool.tool_url,marketplaceSection(tool)==='modules'?'module':'tool')
  }
  const sections:{key:Section;name:string;description:string}[]=[
-  {key:'modules',name:'Native Modules',description:'Extend your workflow with optional Toolbox applications.'},
+  {key:'modules',name:'Native Apps',description:'Extend your workflow with optional Toolbox applications.'},
   {key:'tools',name:'Tools',description:'Add calculators, report builders and helpful utilities.'},
   {key:'external',name:'External Apps',description:'Save shortcuts to independently managed software and services.'},
   {key:'installed',name:'My Installed Items',description:'Manage the optional products you have added to your workspace.'}
@@ -62,7 +62,7 @@ export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onL
   <div className="border-b border-[#e1d9d0] pb-7">
    <p className="text-[11px] font-semibold uppercase tracking-[.17em] text-[#a26028]">Customize your workspace</p>
    <h1 className="mt-2 text-3xl font-semibold tracking-tight">Explore the Toolbox</h1>
-   <p className="mt-3 max-w-[740px] text-sm leading-6 text-[#746b62]">Your four starter modules are installed automatically. Keep what you use, uninstall what you don't, and add new modules, tools or external apps at any time.</p>
+   <p className="mt-3 max-w-[740px] text-sm leading-6 text-[#746b62]">Your four starter apps are installed automatically. Keep what you use, uninstall what you don't, and add new apps, tools or external apps at any time.</p>
   </div>
   <div className="mt-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
    {sections.map(s=><button key={s.key} aria-pressed={section===s.key} onClick={()=>{setSection(s.key);setQuery('');setPrice('all')}} className={'min-h-[126px] rounded border p-5 text-left transition-colors '+(section===s.key?'border-[#b78456] bg-[#f3ebe1]':'border-[#e6dfd7] bg-white hover:border-[#b78456]')}>
@@ -70,10 +70,10 @@ export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onL
      <p className="mt-3 text-xs leading-5 text-[#7a7066]">{s.description}</p>
    </button>)}
   </div>
-  {section==='modules'&&<div className="mt-7 border-l-2 border-[#a26028] bg-white px-5 py-4 text-xs leading-6 text-[#776d62]">The four starter modules are automatically installed when your account is created. You can uninstall or reinstall any of them below. Your saved module data is preserved.</div>}
+  {section==='modules'&&<div className="mt-7 border-l-2 border-[#a26028] bg-white px-5 py-4 text-xs leading-6 text-[#776d62]">The four starter apps are automatically installed when your account is created. You can uninstall or reinstall any of them below. Your saved module data is preserved.</div>}
   <section className="mt-8">
    <div className="flex flex-wrap items-end justify-between gap-4">
-    <div><h2 className="text-lg font-semibold">{section==='modules'?'Native Modules':sections.find(s=>s.key===section)?.name}</h2>
+    <div><h2 className="text-lg font-semibold">{section==='modules'?'Native Apps':sections.find(s=>s.key===section)?.name}</h2>
     <p className="mt-1 text-xs text-[#81786e]">{section==='installed'?'Uninstalling an item removes it from your workspace, not your account or the third-party service.':'Choose the products that fit the way you work.'}</p></div>
     <div className="flex flex-wrap items-center gap-2">
      <input aria-label="Search Marketplace products" className="min-w-0 rounded border border-[#ded6cd] bg-white px-3 py-2.5 text-xs outline-none focus:border-[#a26028]" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search products…"/>
@@ -81,13 +81,13 @@ export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onL
     </div>
    </div>
    {error&&<p role="alert" className="mt-4 text-xs text-red-700">{error} <button onClick={()=>void load()} className="underline">Retry</button></p>}
-   {loading?<p className="mt-8 text-sm text-[#82776c]">Loading your products…</p>:filtered.length===0?<div className="mt-6 rounded border border-[#e5ded5] bg-white px-6 py-10 text-center text-sm text-[#877b6f]">{query||price!=='all'?'No products match these filters.':section==='modules'?'No native modules are currently published.':section==='installed'?'You haven’t installed optional items yet. Browse modules, tools or external apps to get started.':'No products published in this category yet.'}</div>:
+   {loading?<p className="mt-8 text-sm text-[#82776c]">Loading your products…</p>:filtered.length===0?<div className="mt-6 rounded border border-[#e5ded5] bg-white px-6 py-10 text-center text-sm text-[#877b6f]">{query||price!=='all'?'No products match these filters.':section==='modules'?'No native apps are currently published.':section==='installed'?'You haven’t installed optional items yet. Browse native apps, tools or external apps to get started.':'No products published in this category yet.'}</div>:
     <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{filtered.map(tool=><article key={tool.id} className="flex min-h-[205px] flex-col rounded border border-[#e4dcd4] bg-white p-5">
-     <div className="flex items-center justify-between gap-3"><span className="text-[10px] font-semibold uppercase tracking-[.13em] text-[#9b6337]">{marketplaceSection(tool)==='modules'?'Native Module':marketplaceSection(tool)==='external'?'External App':'Tool'}</span><span className="text-[10px] text-[#80756a]">{isPaidTool(tool)?'Paid (independent)':'Free'}</span></div>
+     <div className="flex items-center justify-between gap-3"><span className="text-[10px] font-semibold uppercase tracking-[.13em] text-[#9b6337]">{marketplaceSection(tool)==='modules'?'Native App':marketplaceSection(tool)==='external'?'External App':'Tool'}</span><span className="text-[10px] text-[#80756a]">{isPaidTool(tool)?'Paid (independent)':'Free'}</span></div>
      <h3 className="mt-3 text-base font-semibold">{tool.name}</h3>
      <p className="mt-2 flex-1 text-xs leading-6 text-[#776d62]">{tool.description??'No product description yet.'}</p>
      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#eee8e2] pt-4">
-      <span className="text-xs text-[#86796f]">{tool.inLibrary?'Installed':'Not installed'}{isCoreModule(tool)?' · Starter module':''}</span>
+      <span className="text-xs text-[#86796f]">{tool.inLibrary?'Installed':'Not installed'}{isCoreModule(tool)?' · Starter app':''}</span>
       <div className="flex items-center gap-3">
        {tool.inLibrary&&tool.tool_url&&<button onClick={()=>launch(tool)} className="text-xs font-semibold text-[#a26028]">Open ↗</button>}
        <button disabled={busyId!==null} onClick={()=>void toggle(tool)} className={'rounded border px-3 py-2 text-xs font-semibold disabled:opacity-50 '+(tool.inLibrary?'border-[#ded4ca] text-[#74665b] hover:border-red-600 hover:text-red-700':'border-[#a26028] text-[#a26028] hover:bg-[#f6eee7]')}>{busyId===tool.id?'Saving…':tool.inLibrary?'Uninstall':'Install'}</button>
@@ -95,6 +95,6 @@ export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onL
      </div>
     </article>)}</div>}
   </section>
-  <p className="mt-8 text-[11px] leading-5 text-[#8b8176]">External app installation saves a shortcut only. External subscriptions, billing, and access remain with their respective providers. Uninstalling a module removes it from your sidebar without deleting its saved records.</p>
+  <p className="mt-8 text-[11px] leading-5 text-[#8b8176]">External app installation saves a shortcut only. External subscriptions, billing, and access remain with their respective providers. Uninstalling an app removes it from your sidebar without deleting its saved records.</p>
  </main>
 }
