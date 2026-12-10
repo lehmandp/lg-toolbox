@@ -5,7 +5,7 @@ type Membership={id:string;workspace_id:string;user_id:string;role:string;module
 type Invitation={id:string;workspace_id:string;invitee_email?:string;role:string;module_keys:string[];status?:string}
 type TeamState={isLoanOfficer:boolean;owned:Workspace[];myMemberships:Membership[];memberWorkspaces:Workspace[];teamMembers:Membership[];invitations:Invitation[];incoming:Invitation[]}
 const available=[['pipeline','Pipeline Manager'],['post-close','Post-Close Process'],['realtor-partner','Realtor Partner Engine'],['originator','Originator Engine']] as const
-export default function TeamManagement(){
+export default function TeamManagement({embedded=false}:{embedded?:boolean}={}){
  const [data,setData]=useState<TeamState|null>(null)
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
@@ -41,8 +41,8 @@ export default function TeamManagement(){
  const myTeams=data?.memberWorkspaces??[]
  const selected=owned.find(w=>w.id===activeWorkspace)
  const incoming=data?.incoming??[]
- return <section className="mx-auto max-w-[1050px] px-6 py-10 text-[#252525]">
-  <div className="mb-8"><div className="mb-2 text-[11px] uppercase tracking-[.16em] text-[#a26028]">Workspace administration</div><h1 className="text-3xl font-semibold">My Teams</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">One login, multiple loan officer teams. Members see only the modules and loans they are authorized to access.</p></div>
+ return <section className={embedded?'text-[#252525]':'mx-auto max-w-[1050px] px-6 py-10 text-[#252525]'}>
+  <div className="mb-8"><div className="mb-2 text-[11px] uppercase tracking-[.16em] text-[#a26028]">Workspace administration</div><h2 className="text-2xl font-semibold">Team Management</h2><p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Invite Assistants and Processors by email. They use one login across every LO team that invites them; you decide their access to your modules.</p></div>
   {error&&<div role="alert" className="mb-5 border border-[#e1b2a4] bg-[#fff5f2] p-4 text-sm text-[#8b3020]">{error}</div>}
   {notice&&<div role="status" className="mb-5 border border-[#ded1c0] bg-[#f8f3ed] p-4 text-sm">{notice}</div>}
   {!data&&<p className="text-sm text-muted-foreground">Team Management will become available when the secure team database is activated. No existing data has been changed.</p>}
@@ -54,14 +54,14 @@ export default function TeamManagement(){
      </form>}
     {owned.length>0&&<div className="border border-[#e2ded8] bg-white p-6">
       <h2 className="text-lg font-semibold">Manage team access</h2>
-      <p className="mt-2 text-xs text-muted-foreground">Invitations are saved securely. Email delivery will be added separately; members can accept an invitation after signing in with the invited verified email.</p>
+      <p className="mt-2 text-xs text-muted-foreground">New staff receive a streamlined workspace when they create an account using the invited email. Invitations are saved here; automated invitation emails are not yet connected.</p>
       <div className="mt-6 space-y-4">
        <label className="block text-xs font-semibold">Workspace<select aria-label="Select owned team" className="mt-2 block w-full border border-[#ddd5cc] bg-white px-3 py-2 text-sm" value={activeWorkspace} onChange={e=>setActiveWorkspace(e.target.value)}>{owned.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
        {selected&&<form onSubmit={e=>{e.preventDefault();void act('invite',{workspaceId:selected.id,email,role,modules:permissions})}} className="space-y-4 border-t border-[#eee9e3] pt-5">
         <label className="block text-xs font-semibold">Invite by email<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} className="mt-2 block w-full border border-[#ddd5cc] px-3 py-2 text-sm" placeholder="processor@example.com"/></label>
         <label className="block text-xs font-semibold">Team role<select value={role} onChange={e=>setRole(e.target.value)} className="mt-2 block w-full border border-[#ddd5cc] bg-white px-3 py-2 text-sm"><option value="processor">Processor</option><option value="assistant">Assistant</option><option value="viewer">Read-only</option></select></label>
         <div><p className="mb-3 text-xs font-semibold">Module access</p><div className="grid gap-2 sm:grid-cols-2">{available.map(([key,label])=><label key={key} className="flex items-center gap-2 text-xs"><input type="checkbox" className="accent-[#a26028]" checked={permissions.includes(key)} onChange={e=>setPermissions(p=>e.target.checked?[...p,key]:p.filter(x=>x!==key))}/>{label}</label>)}</div></div>
-        <p className="text-[11px] text-muted-foreground">Toolbox AI is never included in team permissions.</p>
+        <p className="text-[11px] text-muted-foreground">Toolbox AI and Loan Officer administration are never included. Only Pipeline Manager is team-enabled today; additional modules will activate as their workspace permissions are completed.</p>
         <button type="submit" disabled={busy||!email.trim()} className="bg-[#a26028] px-5 py-2.5 text-sm text-white disabled:opacity-40">Save invitation</button>
        </form>}
       </div>
