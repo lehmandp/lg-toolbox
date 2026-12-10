@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS = {
   friAm: 'Business Planning\nProjects\nTracker Finalized',
   friPm: 'Content Filming\nGo Home',
   dailyNotes: {} as Record<string,string>,
+  startingProduction: {asOf:'',transactions:0,volume:0,income:0},
   weeklyCloseouts: {} as Record<string,WeeklyCloseout>,
 }
 
