@@ -114,7 +114,7 @@ export default function OriginatorEngineGoals() {
 
     <div className="mt-4 flex flex-wrap items-center gap-3">
       <button onClick={save} className="rounded-[10px] bg-[#a26028] px-5 py-3 text-sm font-bold text-white">Save Goals</button>
-      <button onClick={()=>setS({...DEFAULT_SETTINGS,dailyNotes:s.dailyNotes,weeklyCloseouts:s.weeklyCloseouts})} className="rounded-[10px] border border-[#e3d8cd] bg-white px-5 py-3 text-sm font-bold">Restore Goal Defaults</button>
+      <button onClick={()=>setS({...s,...DEFAULT_SETTINGS,dailyNotes:s.dailyNotes,weeklyCloseouts:s.weeklyCloseouts,startingProduction:s.startingProduction})} className="rounded-[10px] border border-[#e3d8cd] bg-white px-5 py-3 text-sm font-bold">Restore Goal Defaults</button>
       {saved&&<span className="text-sm font-bold text-[#4d6846]">Saved.</span>}
     </div>
 
