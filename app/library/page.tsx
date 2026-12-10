@@ -1,3 +1,4 @@
+import { getTeamIdentity } from '@/lib/team/identity'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import Header from '@/components/header'
@@ -11,6 +12,7 @@ export const dynamic = 'force-dynamic'
 export default async function LibraryPage() {
   const viewer = await getViewer()
   if (!viewer) redirect('/login?next=/library')
+  if (!(await getTeamIdentity(viewer.user,viewer.isAdmin)).isLoanOfficer) redirect('/workspace')
 
   const supabase = await createClient()
   const { data: rows } = await supabase
