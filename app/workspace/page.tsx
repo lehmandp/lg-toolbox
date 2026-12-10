@@ -14,7 +14,7 @@ export default async function WorkspacePreviewPage() {
   if (!viewer) redirect('/login?next=/workspace')
 
   const team = await getTeamIdentity(viewer.user,viewer.isAdmin,true)
-  if(!team.isLoanOfficer) return <div className="min-h-screen bg-[#faf9f7]"><Header staff /><StaffWorkspace teams={team.teams} /></div>
+  if(!team.isLoanOfficer) return <div className="min-h-screen bg-[#faf9f7]"><Header staff minimal /><StaffWorkspace teams={team.teams} /></div>
 
   const db = await createClient()
   const { data: saved, error: savedError } = await db.from('user_tools')
@@ -33,7 +33,7 @@ export default async function WorkspacePreviewPage() {
   }
 
   return <div className="min-h-screen">
-    <Header isAdmin={viewer.isAdmin} />
+    <Header isAdmin={viewer.isAdmin} minimal />
     <ToolboxWorkspacePreview catalog={items} />
   </div>
 }
