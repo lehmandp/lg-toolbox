@@ -12,7 +12,7 @@ export default function ProfileSettings(){
  function field(k:keyof Profile,label:string,placeholder=''){return <label className="block text-xs font-medium">{label}<input className="mt-2 w-full border border-border-input bg-white p-3 text-sm" placeholder={placeholder} value={profile[k]} onChange={e=>setProfile(p=>({...p,[k]:e.target.value}))}/></label>}
  async function saveProfile(){
   setBusy(true);setMessage('')
-  try{const r=await fetch('/api/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(profile)});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not save');setMessage('Profile saved.')}catch(e){setMessage(e instanceof Error?e.message:'Could not save')}finally{setBusy(false)}
+  try{const r=await fetch('/api/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(profile)});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not save');setMessage('Profile saved.');window.dispatchEvent(new Event('toolbox-profile-updated'))}catch(e){setMessage(e instanceof Error?e.message:'Could not save')}finally{setBusy(false)}
  }
  async function upload(kind:'logo'|'headshot',file:File|undefined){
   if(!file)return
@@ -27,7 +27,7 @@ export default function ProfileSettings(){
    const data=await response.json()
    if(!response.ok)throw Error(data.error||'Image upload failed')
    setProfile(p=>({...p,[kind==='logo'?'logo_url':'headshot_url']:data.url}))
-   setMessage((kind==='logo'?'Logo':'Headshot')+' uploaded and saved.')
+   setMessage((kind==='logo'?'Logo':'Headshot')+' uploaded and saved.');window.dispatchEvent(new Event('toolbox-profile-updated'))
   }catch(error){setMessage(error instanceof Error?error.message:'Upload failed')}
   finally{setUploading(null)}
  }
