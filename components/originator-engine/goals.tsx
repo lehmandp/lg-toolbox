@@ -65,17 +65,17 @@ export default function OriginatorEngineGoals() {
     }
   }
 
-  return <main className="mx-auto max-w-[1100px] p-[22px] text-[#1f2937]">
+  return <main className="mx-auto max-w-[1100px] p-[22px] text-[#38312b]">
     <OriginatorEngineNav />
     <div className="mb-[18px]">
-      <div className="text-xs font-extrabold uppercase tracking-[.14em] text-[#6b7280]">Goals</div>
+      <div className="text-xs font-extrabold uppercase tracking-[.14em] text-[#746b62]">Goals</div>
       <h1 className="mt-1 text-[30px]">Define the business you want.</h1>
-      <p className="mt-1 max-w-[760px] text-sm text-[#6b7280]">Set the production target, then define the weekly and monthly behaviors you believe will create it.</p>
+      <p className="mt-1 max-w-[760px] text-sm text-[#746b62]">Set the production target, then define the weekly and monthly behaviors you believe will create it.</p>
     </div>
 
-    <section className="rounded-2xl border border-[#d8dee8] bg-white p-[18px]">
+    <section className="rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
       <Header kicker="Business Plan" title="1. Production Goal"/>
-      <p className="mb-4 text-xs leading-5 text-[#6b7280]">These assumptions calculate the production and lead pace required to hit your annual income goal.</p>
+      <p className="mb-4 text-xs leading-5 text-[#746b62]">These assumptions calculate the production and lead pace required to hit your annual income goal.</p>
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         <NumberField label="Annual Income Goal" value={s.annualIncome} onChange={v=>update('annualIncome',v)} prefix="$"/>
         <NumberField label="Average Loan Amount" value={s.avgLoan} onChange={v=>update('avgLoan',v)} prefix="$"/>
@@ -92,45 +92,45 @@ export default function OriginatorEngineGoals() {
       </div>
     </section>
 
-    <section className="mt-4 rounded-2xl border border-[#d8dee8] bg-white p-[18px]">
+    <section className="mt-4 rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
       <Header kicker="Activity Standards" title="2. Weekly Behaviors"/>
-      <p className="mb-4 text-xs leading-5 text-[#6b7280]">Your business plan defines the production required. These are the behaviors you commit to each week to create the lead flow.</p>
+      <p className="mb-4 text-xs leading-5 text-[#746b62]">Your business plan defines the production required. These are the behaviors you commit to each week to create the lead flow.</p>
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">{weekly.map(([label,key])=><NumberField key={key} label={label} value={Number(s[key])} onChange={v=>update(key,v)}/>)}</div>
-      <div className="mt-4 rounded-[10px] bg-[#f7f9fb] p-3 text-xs leading-5 text-[#4b5563]"><strong>Planning connection:</strong> your current plan requires about <strong>{plan.leadsWeek.toFixed(1)} leads per week</strong>. These activity standards are the behaviors you are choosing to generate them.</div>
+      <div className="mt-4 rounded-[10px] bg-[#faf9f7] p-3 text-xs leading-5 text-[#51473f]"><strong>Planning connection:</strong> your current plan requires about <strong>{plan.leadsWeek.toFixed(1)} leads per week</strong>. These activity standards are the behaviors you are choosing to generate them.</div>
     </section>
 
-    <section className="mt-4 rounded-2xl border border-[#d8dee8] bg-white p-[18px]">
+    <section className="mt-4 rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
       <Header kicker="Business Development" title="3. Monthly Relationship Goals"/>
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">{monthly.map(([label,key])=><NumberField key={key} label={label} value={Number(s[key])} onChange={v=>update(key,v)}/>)}</div>
     </section>
 
-    <section className="mt-4 rounded-2xl border border-[#d8dee8] bg-white p-[18px]">
+    <section className="mt-4 rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
       <Header kicker="Weekly Rhythm" title="4. Theme Days"/>
-      <p className="mb-4 text-xs leading-5 text-[#6b7280]">Give the activity goals a home on your calendar.</p>
+      <p className="mb-4 text-xs leading-5 text-[#746b62]">Give the activity goals a home on your calendar.</p>
       <div className="space-y-3">{[
         ['Monday','monTheme','monAm','monPm'],['Tuesday','tueTheme','tueAm','tuePm'],['Wednesday','wedTheme','wedAm','wedPm'],['Thursday','thuTheme','thuAm','thuPm'],['Friday','friTheme','friAm','friPm']
-      ].map(([day,theme,am,pm])=><div key={day} className="grid gap-3 rounded-xl border border-[#d8dee8] p-3 lg:grid-cols-[120px_1fr_1fr_1fr]"><div className="pt-2 text-sm font-extrabold">{day}</div><TextField label="Theme" value={String(s[theme as keyof EngineSettings])} onChange={v=>update(theme as keyof EngineSettings,v)}/><TextArea label="A.M. Focus" value={String(s[am as keyof EngineSettings])} onChange={v=>update(am as keyof EngineSettings,v)}/><TextArea label="P.M. Focus" value={String(s[pm as keyof EngineSettings])} onChange={v=>update(pm as keyof EngineSettings,v)}/></div>)}</div>
+      ].map(([day,theme,am,pm])=><div key={day} className="grid gap-3 rounded-xl border border-[#e3d8cd] p-3 lg:grid-cols-[120px_1fr_1fr_1fr]"><div className="pt-2 text-sm font-extrabold">{day}</div><TextField label="Theme" value={String(s[theme as keyof EngineSettings])} onChange={v=>update(theme as keyof EngineSettings,v)}/><TextArea label="A.M. Focus" value={String(s[am as keyof EngineSettings])} onChange={v=>update(am as keyof EngineSettings,v)}/><TextArea label="P.M. Focus" value={String(s[pm as keyof EngineSettings])} onChange={v=>update(pm as keyof EngineSettings,v)}/></div>)}</div>
     </section>
 
     <div className="mt-4 flex flex-wrap items-center gap-3">
-      <button onClick={save} className="rounded-[10px] bg-[#1f4b7a] px-5 py-3 text-sm font-bold text-white">Save Goals</button>
-      <button onClick={()=>setS({...DEFAULT_SETTINGS,dailyNotes:s.dailyNotes,weeklyCloseouts:s.weeklyCloseouts})} className="rounded-[10px] border border-[#d8dee8] bg-white px-5 py-3 text-sm font-bold">Restore Goal Defaults</button>
-      {saved&&<span className="text-sm font-bold text-[#315d36]">Saved.</span>}
+      <button onClick={save} className="rounded-[10px] bg-[#a26028] px-5 py-3 text-sm font-bold text-white">Save Goals</button>
+      <button onClick={()=>setS({...DEFAULT_SETTINGS,dailyNotes:s.dailyNotes,weeklyCloseouts:s.weeklyCloseouts})} className="rounded-[10px] border border-[#e3d8cd] bg-white px-5 py-3 text-sm font-bold">Restore Goal Defaults</button>
+      {saved&&<span className="text-sm font-bold text-[#4d6846]">Saved.</span>}
     </div>
 
     <section className="mt-8 rounded-2xl border border-[#e0b4b4] bg-[#fffafa] p-[18px]">
       <div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#9b3a3a]">Danger Zone</div>
       <div className="mt-1 text-xl font-extrabold">Start Over</div>
-      <p className="mt-2 max-w-[760px] text-sm leading-6 text-[#6b7280]">Permanently delete all Originator Engine activity, notes, weekly production closeouts, and restore the original goals and Theme Days. Your LG Loan Toolbox account and other tools are not affected.</p>
+      <p className="mt-2 max-w-[760px] text-sm leading-6 text-[#746b62]">Permanently delete all Originator Engine activity, notes, weekly production closeouts, and restore the original goals and Theme Days. Your LG Loan Toolbox account and other tools are not affected.</p>
       <div className="mt-4 flex flex-wrap items-center gap-3"><button onClick={startOver} disabled={resetting} className="rounded-[10px] border border-[#b44a4a] bg-white px-5 py-3 text-sm font-bold text-[#9b3a3a] disabled:opacity-50">{resetting?'Resetting…':'Reset Originator Engine'}</button>{resetError&&<span className="text-sm font-bold text-[#9b3a3a]">{resetError}</span>}</div>
     </section>
   </main>
 }
 
-const input='w-full rounded-[10px] border border-[#d8dee8] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#1f4b7a]'
-function Label({children}:{children:React.ReactNode}){return <span className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-[.06em] text-[#6b7280]">{children}</span>}
-function NumberField({label,value,onChange,prefix}:{label:string,value:number,onChange:(v:number)=>void,prefix?:string}){return <label><Label>{label}</Label><div className="flex items-center rounded-[10px] border border-[#d8dee8] bg-white px-3">{prefix&&<span className="mr-1 text-sm text-[#6b7280]">{prefix}</span>}<input type="number" className="w-full bg-transparent py-2.5 text-sm outline-none" value={value} onChange={e=>onChange(Number(e.target.value))}/></div></label>}
+const input='w-full rounded-[10px] border border-[#e3d8cd] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#a26028]'
+function Label({children}:{children:React.ReactNode}){return <span className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-[.06em] text-[#746b62]">{children}</span>}
+function NumberField({label,value,onChange,prefix}:{label:string,value:number,onChange:(v:number)=>void,prefix?:string}){return <label><Label>{label}</Label><div className="flex items-center rounded-[10px] border border-[#e3d8cd] bg-white px-3">{prefix&&<span className="mr-1 text-sm text-[#746b62]">{prefix}</span>}<input type="number" className="w-full bg-transparent py-2.5 text-sm outline-none" value={value} onChange={e=>onChange(Number(e.target.value))}/></div></label>}
 function TextField({label,value,onChange}:{label:string,value:string,onChange:(v:string)=>void}){return <label><Label>{label}</Label><input className={input} value={value} onChange={e=>onChange(e.target.value)}/></label>}
 function TextArea({label,value,onChange}:{label:string,value:string,onChange:(v:string)=>void}){return <label><Label>{label}</Label><textarea className={input+' min-h-[78px]'} value={value} onChange={e=>onChange(e.target.value)}/></label>}
-function Metric({label,value,sub}:{label:string,value:string,sub:string}){return <div className="rounded-xl bg-[#f7f9fb] p-3"><div className="text-[9px] font-extrabold uppercase tracking-[.06em] text-[#6b7280]">{label}</div><div className="mt-1 text-xl font-extrabold">{value}</div><div className="mt-1 text-[10px] text-[#6b7280]">{sub}</div></div>}
-function Header({kicker,title}:{kicker:string,title:string}){return <div className="mb-4"><div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#6b7280]">{kicker}</div><div className="text-xl font-extrabold">{title}</div></div>}
+function Metric({label,value,sub}:{label:string,value:string,sub:string}){return <div className="rounded-xl bg-[#faf9f7] p-3"><div className="text-[9px] font-extrabold uppercase tracking-[.06em] text-[#746b62]">{label}</div><div className="mt-1 text-xl font-extrabold">{value}</div><div className="mt-1 text-[10px] text-[#746b62]">{sub}</div></div>}
+function Header({kicker,title}:{kicker:string,title:string}){return <div className="mb-4"><div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#746b62]">{kicker}</div><div className="text-xl font-extrabold">{title}</div></div>}
