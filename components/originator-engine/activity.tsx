@@ -44,6 +44,10 @@ export default function OriginatorEngineActivity() {
   const [showCloseout,setShowCloseout]=useState(false)
   const [closeout,setCloseout]=useState({transactions:0,volume:0,income:0,notes:''})
   const [busy,setBusy]=useState(false)
+  const [noteBusy,setNoteBusy]=useState(false)
+  const [error,setError]=useState('')
+  const [closeSaved,setCloseSaved]=useState(false)
+  const [loading,setLoading]=useState(true)
 
   useEffect(()=>{
     let cancelled=false
@@ -57,13 +61,13 @@ export default function OriginatorEngineActivity() {
         const body=await s.json()
         const next={...DEFAULT_SETTINGS,...(body.settings??{}),dailyNotes:{...DEFAULT_SETTINGS.dailyNotes,...(body.settings?.dailyNotes??{})},weeklyCloseouts:{...DEFAULT_SETTINGS.weeklyCloseouts,...(body.settings?.weeklyCloseouts??{})}}
         setSettings(next)
-        setDailyNote(next.dailyNotes?.[form.date]??'')
+
       }
-    }).catch(()=>{})
+    }).catch(()=>setError('Unable to load activity. Refresh and try again.')).finally(()=>{if(!cancelled)setLoading(false)})
     return()=>{cancelled=true}
   },[])
 
-  useEffect(()=>{setDailyNote(settings.dailyNotes?.[form.date]??'')},[form.date,settings.dailyNotes])
+
 
   const now=useMemo(()=>new Date(),[])
   const currentStart=startOfWeek(now)
@@ -85,17 +89,18 @@ export default function OriginatorEngineActivity() {
 
   const archive=useMemo(()=>{
     const starts=new Map<string,ActivityEntry[]>()
-    rows.filter(r=>new Date(r.date+'T12:00:00')<currentStart).forEach(r=>{
+    starts.set(dateKey(currentStart),[])
+    rows.filter(r=>new Date(r.date+'T12:00:00')<=currentEnd).forEach(r=>{
       const s=startOfWeek(new Date(r.date+'T12:00:00'))
       const key=dateKey(s); const list=starts.get(key)??[]; list.push(r); starts.set(key,list)
     })
     Object.keys(settings.weeklyCloseouts??{}).forEach(key=>{if(!starts.has(key))starts.set(key,[])})
-    Object.entries(settings.dailyNotes??{}).filter(([day,note])=>Boolean(note?.trim())&&new Date(day+'T12:00:00')<currentStart).forEach(([day])=>{
+    Object.entries(settings.dailyNotes??{}).filter(([day,note])=>Boolean(note?.trim())&&new Date(day+'T12:00:00')<=currentEnd).forEach(([day])=>{
       const key=dateKey(startOfWeek(new Date(day+'T12:00:00')))
       if(!starts.has(key))starts.set(key,[])
     })
     return [...starts.entries()].sort(([a],[b])=>b.localeCompare(a)).map(([key,entries])=>{
-      const start=new Date(key+'T12:00:00'), end=endOfWeek(start)
+      const start=startOfWeek(new Date(key+'T12:00:00')), end=endOfWeek(start)
       return {key,start,end,entries,totals:aggregate(entries),closeout:settings.weeklyCloseouts?.[key],notes:Object.entries(settings.dailyNotes??{}).filter(([day,note])=>Boolean(note?.trim())&&new Date(day+'T12:00:00')>=start&&new Date(day+'T12:00:00')<=end).sort(([a],[b])=>a.localeCompare(b))}
     })
   },[rows,settings.weeklyCloseouts,settings.dailyNotes,currentStart])
@@ -104,12 +109,14 @@ export default function OriginatorEngineActivity() {
 
   async function saveActivity() {
     const hasActivity=activityKeys.some(k=>Number(form[k])>0)
-    if(!hasActivity)return
-    setBusy(true)
+    if(!hasActivity||busy||noteBusy||loading)return
+    setError('');setBusy(true)
+    try {
     const payload={...form,type:'bulk',title:'Activity',category:'Other',note:'',date:dateKey(now)}
     const res=await fetch('/api/originator-engine/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
     if(res.ok){const body=await res.json();setRows(cur=>[body.entry as ActivityEntry,...cur]);setForm({...emptyActivity(),date:dateKey(now)});setSaved(true);setTimeout(()=>setSaved(false),1600)}
-    setBusy(false)
+    else setError('Activity could not be saved. Try again.')
+    } catch {setError('Activity could not be saved. Try again.')} finally {setBusy(false)}
   }
 
   async function saveSettings(next:EngineSettings) {
@@ -119,10 +126,17 @@ export default function OriginatorEngineActivity() {
   }
 
   async function saveDailyNote(){
-    const notes={...(settings.dailyNotes??{})}
-    if(dailyNote.trim())notes[form.date]=dailyNote.trim();else delete notes[form.date]
-    const ok=await saveSettings({...settings,dailyNotes:notes})
-    if(ok){setNoteSaved(true);setTimeout(()=>setNoteSaved(false),1600)}
+    const draft=dailyNote.trim()
+    if(!draft||noteBusy||busy||loading)return
+    setError('');setNoteBusy(true);setNoteSaved(false)
+    try {
+      const notes={...(settings.dailyNotes??{})}
+      const day=dateKey(now)
+      notes[day]=[notes[day]?.trim(),draft].filter(Boolean).join('\n\n')
+      const ok=await saveSettings({...settings,dailyNotes:notes})
+      if(ok){setDailyNote('');setNoteSaved(true);setTimeout(()=>setNoteSaved(false),2200)}
+      else setError('Note could not be saved. Your text has been kept.')
+    } catch {setError('Note could not be saved. Your text has been kept.')} finally {setNoteBusy(false)}
   }
 
   async function finalizeWeek() {
@@ -130,14 +144,20 @@ export default function OriginatorEngineActivity() {
     const key=dateKey(target.start)
     const item:WeeklyCloseout={weekStart:key,weekEnd:dateKey(target.end),finalizedAt:new Date().toISOString(),transactions:Number(closeout.transactions||0),volume:Number(closeout.volume||0),income:Number(closeout.income||0),notes:closeout.notes.trim()}
     const next={...settings,weeklyCloseouts:{...(settings.weeklyCloseouts??{}),[key]:item}}
-    setBusy(true)
-    const ok=await saveSettings(next)
-    if(ok){setShowCloseout(false);setCloseout({transactions:0,volume:0,income:0,notes:''})}
-    setBusy(false)
+    if(busy||noteBusy||loading)return
+    setError('');setBusy(true)
+    try {
+      const ok=await saveSettings(next)
+      if(ok){setShowCloseout(false);setCloseout({transactions:0,volume:0,income:0,notes:''});setCloseSaved(true)}
+      else setError('Week could not be finalized. Try again.')
+    } catch {setError('Week could not be finalized. Try again.')} finally {setBusy(false)}
   }
 
-  const closeoutTarget=hardStop?prev:{start:currentStart,end:currentEnd}
-  const canOfferCloseout=hardStop||now.getDay()===5||now.getDay()===6||now.getDay()===0
+  const currentCloseout=settings.weeklyCloseouts?.[dateKey(currentStart)]
+  function toggleCloseout(){
+    if(!showCloseout&&currentCloseout)setCloseout({transactions:currentCloseout.transactions,volume:currentCloseout.volume,income:currentCloseout.income,notes:currentCloseout.notes})
+    setShowCloseout(v=>!v)
+  }
 
   if(hardStop){
     const totals=aggregate(prevRows)
@@ -148,6 +168,7 @@ export default function OriginatorEngineActivity() {
         <h1 className="mt-1 text-[30px]">Finalize last week before starting this week.</h1>
         <p className="mt-2 max-w-[760px] text-sm leading-6 text-[#746b62]">Originator Engine runs Monday through Sunday. Review {prettyWeek(prev.start,prev.end)}, add any final notes or activity you missed, then record the production that closed.</p>
         <div className="mt-5 flex flex-wrap gap-2">{activityKeys.filter(k=>totals[k]>0).map(k=><span key={k} className="rounded-[8px] bg-[#f6eee7] px-3 py-1.5 text-[11px] font-bold text-[#a26028]">{totals[k]} {metricLabels[k]}</span>)}</div>
+        {error&&<p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
         <CloseoutForm closeout={closeout} setCloseout={setCloseout} onFinalize={finalizeWeek} busy={busy} />
       </section>
     </main>
@@ -155,6 +176,7 @@ export default function OriginatorEngineActivity() {
 
   return <main className="mx-auto max-w-[1100px] p-[22px] text-[#38312b]">
     <OriginatorEngineNav />
+    {error&&<p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
     <div className="mb-[18px]">
       <div className="text-xs font-extrabold uppercase tracking-[.14em] text-[#746b62]">Activity</div>
       <h1 className="mt-1 text-[30px]">This Week</h1>
@@ -184,16 +206,16 @@ export default function OriginatorEngineActivity() {
       <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {activityKeys.map(key=><label key={key} className="rounded-xl border border-[#e3d8cd] p-3"><span className="mb-1 block text-[11px] font-bold text-[#746b62]">{metricLabels[key]}</span><input type="number" min="0" className={input} value={Number(form[key])} onChange={e=>updateMetric(key,Number(e.target.value))}/></label>)}
       </div>
-      <div className="mt-4 flex items-center gap-3"><button onClick={saveActivity} disabled={busy} className="rounded-[10px] bg-[#a26028] px-5 py-3 text-sm font-bold text-white disabled:opacity-60">{busy?'Saving…':'Save Activity'}</button>{saved&&<span className="text-sm font-bold text-[#4d6846]">Activity added to today.</span>}</div>
+      <div className="mt-4 flex items-center gap-3"><button onClick={saveActivity} disabled={busy||noteBusy||loading||!activityKeys.some(k=>Number(form[k])>0)} className="rounded-[10px] bg-[#a26028] px-5 py-3 text-sm font-bold text-white disabled:opacity-60 transition motion-safe:active:scale-95 hover:brightness-110">{saved?'✓ Saved':busy?'Saving…':'Save Activity'}</button>{saved&&<span className="text-sm font-bold text-[#4d6846]">Activity added to today.</span>}</div>
     </section>
 
     <div className="mt-4 grid gap-4 lg:grid-cols-2">
       <section className="rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
         <div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#746b62]">Daily Journal</div>
         <div className="text-xl font-extrabold">Today’s Notes</div>
-        <p className="mt-1 text-xs leading-5 text-[#746b62]">Who did you talk to? What happened? What do you want to remember? Saved notes remain available under Previous Weeks.</p>
-        <textarea className={input+' mt-3 min-h-[110px]'} value={dailyNote} onChange={e=>setDailyNote(e.target.value)} placeholder="Talked with Sarah Smith. Discussed her new listing and VA buyers..." />
-        <div className="mt-3 flex items-center gap-3"><button onClick={saveDailyNote} className="rounded-[10px] border border-[#a26028] bg-white px-4 py-2.5 text-sm font-bold text-[#a26028]">Save Daily Notes</button>{noteSaved&&<span className="text-sm font-bold text-[#4d6846]">Saved.</span>}</div>
+        <p className="mt-1 text-xs leading-5 text-[#746b62]">Who did you talk to? What happened? What do you want to remember? Saved notes appear in Activity History. New notes are added to today’s journal.</p>
+        <textarea className={input+' mt-3 min-h-[110px]'} value={dailyNote} disabled={noteBusy||loading} onChange={e=>setDailyNote(e.target.value)} placeholder="Talked with Sarah Smith. Discussed her new listing and VA buyers..." />
+        <div className="mt-3 flex items-center gap-3"><button onClick={saveDailyNote} disabled={noteBusy||busy||loading||!dailyNote.trim()} className="rounded-[10px] border border-[#a26028] bg-white px-4 py-2.5 text-sm font-bold text-[#a26028] transition motion-safe:active:scale-95 hover:bg-[#f6eee7] disabled:opacity-60">{noteSaved?'✓ Saved':noteBusy?'Saving…':'Save Daily Notes'}</button>{noteSaved&&<span className="text-sm font-bold text-[#4d6846]">Saved.</span>}</div>
       </section>
       <section className="rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
         <div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#746b62]">This Week</div>
@@ -202,21 +224,22 @@ export default function OriginatorEngineActivity() {
       </section>
     </div>
 
-    {canOfferCloseout&&<section className="mt-4 rounded-2xl border border-[#dac5ad] bg-[#fffaf4] p-[18px]">
-      <div className="flex flex-wrap items-start justify-between gap-4"><div><div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#8a5b2b]">Weekly Closeout</div><div className="text-xl font-extrabold">Finalize This Week</div><p className="mt-1 text-xs text-[#746b62]">Review activity, add final notes, and record transactions, volume, and income received.</p></div><button onClick={()=>setShowCloseout(v=>!v)} className="rounded-[10px] bg-[#a26028] px-4 py-2.5 text-sm font-bold text-white">{showCloseout?'Hide Closeout':'Review & Finalize Week'}</button></div>
-      {showCloseout&&<CloseoutForm closeout={closeout} setCloseout={setCloseout} onFinalize={finalizeWeek} busy={busy}/>}
+    {<section className="mt-4 rounded-2xl border border-[#dac5ad] bg-[#fffaf4] p-[18px]">
+      <div className="flex flex-wrap items-start justify-between gap-4"><div><div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#8a5b2b]">Weekly Closeout</div><div className="text-xl font-extrabold">{currentCloseout?'Week Finalized':'Finalize This Week'}</div><p className="mt-1 text-xs text-[#746b62]">Review activity, add final notes, and record transactions, volume, and income received.</p></div><button onClick={toggleCloseout} disabled={busy||noteBusy||loading} className="rounded-[10px] bg-[#a26028] px-4 py-2.5 text-sm font-bold text-white transition motion-safe:active:scale-95 hover:brightness-110 disabled:opacity-60">{showCloseout?'Hide Closeout':currentCloseout?'Review / Revise Closeout':'Review & Finalize Week'}</button></div>
+      {closeSaved&&currentCloseout&&<p role="status" className="mt-2 text-sm font-bold text-[#4d6846]">✓ Week saved.</p>}
+      {showCloseout&&<CloseoutForm closeout={closeout} setCloseout={setCloseout} onFinalize={finalizeWeek} busy={busy||noteBusy||loading}/>}
     </section>}
 
     <section className="mt-4 rounded-2xl border border-[#e3d8cd] bg-white p-[18px]">
       <div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#746b62]">Archive</div>
-      <div className="text-xl font-extrabold">Previous Weeks</div>
-      <p className="mt-1 text-xs text-[#746b62]">Older weeks stay collapsed below. Finalized production feeds Progress automatically.</p>
+      <div className="text-xl font-extrabold">Activity History</div>
+      <p className="mt-1 text-xs text-[#746b62]">Current and previous weeks stay collapsed below. Finalized production feeds Progress automatically.</p>
       <div className="mt-4 space-y-2">
         {archive.map(w=><details key={w.key} className="rounded-xl border border-[#e3d8cd]">
           <summary className="cursor-pointer list-none p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="text-sm font-bold">{prettyWeek(w.start,w.end)}</div>
+                <div className="text-sm font-bold">{w.key===dateKey(currentStart)?'Current Week · ':''}{prettyWeek(w.start,w.end)}</div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {activityKeys.filter(k=>w.totals[k]>0).slice(0,6).map(k=><span key={k} className="rounded-[8px] bg-[#f6eee7] px-2.5 py-1 text-[10px] font-bold text-[#a26028]">{w.totals[k]} {metricLabels[k]}</span>)}
                 </div>
@@ -249,7 +272,7 @@ export default function OriginatorEngineActivity() {
 }
 
 function CloseoutForm({closeout,setCloseout,onFinalize,busy}:{closeout:{transactions:number,volume:number,income:number,notes:string},setCloseout:React.Dispatch<React.SetStateAction<{transactions:number,volume:number,income:number,notes:string}>>,onFinalize:()=>void,busy:boolean}){
-  return <div className="mt-5 border-t border-[#eadfce] pt-4"><div className="grid gap-3 md:grid-cols-3"><NumberBox label="Transactions Closed" value={closeout.transactions} onChange={v=>setCloseout(c=>({...c,transactions:v}))}/><NumberBox label="Closed Volume" value={closeout.volume} onChange={v=>setCloseout(c=>({...c,volume:v}))} prefix="$"/><NumberBox label="Income Received" value={closeout.income} onChange={v=>setCloseout(c=>({...c,income:v}))} prefix="$"/></div><label className="mt-4 block"><span className="mb-1 block text-[10px] font-extrabold uppercase tracking-[.06em] text-[#746b62]">Final Week Notes</span><textarea className={input+' min-h-[90px]'} value={closeout.notes} onChange={e=>setCloseout(c=>({...c,notes:e.target.value}))} placeholder="Anything worth carrying forward into next week?"/></label><button onClick={onFinalize} disabled={busy} className="mt-4 rounded-[10px] bg-[#a26028] px-5 py-3 text-sm font-bold text-white disabled:opacity-60">{busy?'Finalizing…':'Finalize Week'}</button></div>
+  return <div className="mt-5 border-t border-[#eadfce] pt-4"><div className="grid gap-3 md:grid-cols-3"><NumberBox label="Transactions Closed" value={closeout.transactions} onChange={v=>setCloseout(c=>({...c,transactions:v}))}/><NumberBox label="Closed Volume" value={closeout.volume} onChange={v=>setCloseout(c=>({...c,volume:v}))} prefix="$"/><NumberBox label="Income Received" value={closeout.income} onChange={v=>setCloseout(c=>({...c,income:v}))} prefix="$"/></div><label className="mt-4 block"><span className="mb-1 block text-[10px] font-extrabold uppercase tracking-[.06em] text-[#746b62]">Final Week Notes</span><textarea className={input+' min-h-[90px]'} value={closeout.notes} onChange={e=>setCloseout(c=>({...c,notes:e.target.value}))} placeholder="Anything worth carrying forward into next week?"/></label><button onClick={onFinalize} disabled={busy} className="mt-4 rounded-[10px] bg-[#a26028] px-5 py-3 text-sm font-bold text-white disabled:opacity-60 transition motion-safe:active:scale-95 hover:brightness-110">{busy?'Finalizing…':'Finalize Week'}</button></div>
 }
 function NumberBox({label,value,onChange,prefix}:{label:string,value:number,onChange:(v:number)=>void,prefix?:string}){return <label><span className="mb-1 block text-[10px] font-extrabold uppercase tracking-[.06em] text-[#746b62]">{label}</span><div className="flex items-center rounded-[10px] border border-[#e3d8cd] bg-white px-3">{prefix&&<span className="mr-1 text-sm text-[#746b62]">{prefix}</span>}<input type="number" min="0" className="w-full bg-transparent py-2.5 text-sm outline-none" value={value} onChange={e=>onChange(Number(e.target.value))}/></div></label>}
 function Focus({title,copy}:{title:string,copy:string}){return <div className="rounded-[10px] border border-[#e3d8cd] bg-white p-3"><div className="mb-1 text-[10px] font-extrabold uppercase tracking-[.06em] text-[#746b62]">{title}</div><div className="whitespace-pre-line text-[13px] leading-relaxed">{copy}</div></div>}
