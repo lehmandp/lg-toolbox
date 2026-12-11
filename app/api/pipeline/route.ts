@@ -152,11 +152,22 @@ export async function POST(req:Request){
   await db.from('toolbox_pipeline_loans').update({updated_by:viewer.user.id,updated_at:now}).eq('id',loan.id).eq('workspace_id',access.workspaceId)
   return NextResponse.json({ok:true})
  }
- if(body.action==='handoff'){
-  if(!uuid(body.loanId)||typeof body.complete!=='boolean')return NextResponse.json({error:'Invalid handoff'},{status:400})
-  const {data,error}=await db.from('toolbox_pipeline_loans').update({handoff_complete:body.complete,handoff_by:body.complete?viewer.user.id:null,handoff_at:body.complete?now:null,updated_by:viewer.user.id,updated_at:now}).eq('id',body.loanId).eq('workspace_id',access.workspaceId).eq('status','Funded').select('id').maybeSingle()
-  if(error)return NextResponse.json({error:'Could not update handoff'},{status:500})
-  return data?NextResponse.json({ok:true}):NextResponse.json({error:'Funded loan not found'},{status:404})
+ const closeoutFields=['closeout_crm','closeout_home_report','closeout_strike_price','closeout_call_list'] as const
+ if(body.action==='closeout_check'||body.action==='closeout_finalize'||body.action==='closeout_reopen'){
+  if(!uuid(body.loanId))return NextResponse.json({error:'Invalid loan ID'},{status:400})
+  const patch:Record<string,unknown>={updated_by:viewer.user.id,updated_at:now}
+  if(body.action==='closeout_check'){
+   if(!closeoutFields.includes(body.field)||typeof body.checked!=='boolean')return NextResponse.json({error:'Invalid closeout checkpoint'},{status:400})
+   patch[body.field]=body.checked
+  }else if(body.action==='closeout_finalize'){
+   patch.closeout_finalized_at=now;patch.closeout_finalized_by=viewer.user.id
+  }else{patch.closeout_finalized_at=null;patch.closeout_finalized_by=null}
+  let q=db.from('toolbox_pipeline_loans').update(patch).eq('id',body.loanId).eq('workspace_id',access.workspaceId).eq('status','Funded')
+  q=body.action==='closeout_reopen'?q.not('closeout_finalized_at','is',null):q.is('closeout_finalized_at',null)
+  if(body.action==='closeout_finalize')for(const field of closeoutFields)q=q.eq(field,true)
+  const {data,error}=await q.select('id').maybeSingle()
+  if(error)return NextResponse.json({error:'Could not save post-close finalization'},{status:500})
+  return data?NextResponse.json({ok:true}):NextResponse.json({error:'Closeout has changed or required checkpoints are incomplete. Refresh and try again.'},{status:409})
  }
  return NextResponse.json({error:'Unknown action'},{status:400})
 }
