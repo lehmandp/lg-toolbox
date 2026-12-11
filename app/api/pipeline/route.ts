@@ -39,6 +39,8 @@ function parseLoan(raw:unknown):Record<string,unknown>|null{
  if(!borrower||!loanType||!['Purchase','Refi'].includes(String(purpose))||!statuses.includes(String(status))||processor===null||notes===null||!Number.isFinite(amount)||amount<0||amount>999999999999)return null
  const output:Record<string,unknown>={borrower,amount,loan_type:loanType,purpose,processor,status,notes}
  for(const field of flags){if(typeof o[field]!=='boolean')return null;output[field]=o[field]}
+ for(const field of ['property_address'] as const){if(o[field]!==undefined){const v=text(o[field],500);if(v===null)return null;output[field]=v.trim()}}
+ for(const field of ['appraisal_na','title_na','insurance_na','termite_na','termite_requested'] as const){if(o[field]!==undefined){if(typeof o[field]!=='boolean')return null;output[field]=o[field]}}
  for(const field of dates){const parsed=date(o[field]);if(parsed===undefined)return null;output[field]=parsed}
  return output
 }
@@ -69,7 +71,10 @@ export async function GET(req:Request){
   ...(others.data??[]).filter(w=>!(ownedWorkspaces.data??[]).some(o=>o.id===w.id)).map(w=>({...w,role:memberships.find(m=>m.workspace_id===w.id)?.role??'viewer'}))
  ]
  const namedChoices=await withLoanOfficerTeamNames(db,choices)
- return NextResponse.json({workspaceId:access.workspaceId,role:access.role,workspaces:namedChoices,loans:loans.data??[],activity:logs.data??[]},{headers:{'Cache-Control':'no-store'}})
+ const owner=choices.find(w=>w.id===access.workspaceId)?.owner_user_id
+ const profile=owner?await db.from('toolbox_profiles').select('full_name,company,nmls,company_nmls,phone,email,website,license_state,license_number,tagline,disclosure,logo_url,headshot_url').eq('user_id',owner).maybeSingle():null
+ if(profile?.error)return NextResponse.json({error:'Could not load team branding'},{status:500})
+ return NextResponse.json({workspaceId:access.workspaceId,role:access.role,workspaces:namedChoices,profile:profile?.data??null,loans:loans.data??[],activity:logs.data??[]},{headers:{'Cache-Control':'no-store'}})
 }
 export async function POST(req:Request){
  const viewer=await getViewer()
@@ -93,6 +98,13 @@ export async function POST(req:Request){
   const {error}=await db.from('toolbox_pipeline_loans').insert({...parsed,workspace_id:access.workspaceId,created_by:viewer.user.id,updated_by:viewer.user.id,updated_at:now})
   if(error)return NextResponse.json({error:'Could not create loan'},{status:500})
   return NextResponse.json({ok:true})
+ }
+ if(body.action==='agent_report'){
+  if(!uuid(body.loanId)||typeof body.content!=='string'||body.content.length>2200||typeof body.generated!=='boolean')return NextResponse.json({error:'Invalid agent update'},{status:400})
+  const patch={agent_update:body.content,...(body.generated?{agent_report_generated_at:now}:{})}
+  const {data,error}=await db.from('toolbox_pipeline_loans').update(patch).eq('workspace_id',access.workspaceId).eq('id',body.loanId).select('id').maybeSingle()
+  if(error)return NextResponse.json({error:'Could not save agent update'},{status:500})
+  return data?NextResponse.json({ok:true}):NextResponse.json({error:'Loan not found'},{status:404})
  }
  if(body.action==='note'){
   if(!uuid(body.loanId)||typeof body.content!=='string'||!body.content.trim()||body.content.trim().length>4000)return NextResponse.json({error:'Invalid note'},{status:400})
