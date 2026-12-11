@@ -3,9 +3,9 @@ import type {Tool} from '@/lib/types'
 /** The four starter apps are installed once for each LO; users may uninstall them. */
 export const CORE_MODULES=[
  {name:'Originator Engine',description:'Prospecting, goals, activity and production.',path:'/originator-engine'},
- {name:'Realtor Partner Engine',description:'Realtor relationships and outreach.',path:'/realtor-partner-engine'},
+ {name:'Realtor Prospector',description:'Realtor relationships and outreach.',path:'/realtor-partner-engine'},
  {name:'Pipeline Manager',description:'Loan files and team processing.',path:'/loan-pilot'},
- {name:'Post-Close Process',description:'Client relationships after closing.',path:'/post-close-process'}
+ {name:'Post Close Manager',description:'Client relationships after closing.',path:'/post-close-process'}
 ] as const
 
 export type MarketplaceSection='modules'|'tools'|'external'
