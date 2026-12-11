@@ -89,6 +89,22 @@ export async function POST(req:Request){
  if(!access)return NextResponse.json({error:'No authorized pipeline workspace'},{status:403})
  if(!access.owner&&access.role==='viewer')return NextResponse.json({error:'View-only access'},{status:403})
  const now=new Date().toISOString()
+ if(body.action==='quick_update'){
+  if(!uuid(body.loanId)||!body.patch||typeof body.patch!=='object'||Array.isArray(body.patch))return NextResponse.json({error:'Invalid quick update'},{status:400})
+  const patch:Record<string,unknown>={}
+  const entries=Object.entries(body.patch)
+  if(!entries.length||entries.length>4)return NextResponse.json({error:'Invalid quick update'},{status:400})
+  for(const [key,value] of entries){
+   if(key==='status'){if(typeof value!=='string'||!statuses.includes(value))return NextResponse.json({error:'Invalid status'},{status:400});patch[key]=value}
+   else if(key==='closing'||key==='contingency_removal'||key==='lock_exp'){const parsed=date(value);if(parsed===undefined)return NextResponse.json({error:'Invalid date'},{status:400});patch[key]=parsed}
+   else if(key==='locked'){if(typeof value!=='boolean')return NextResponse.json({error:'Invalid lock status'},{status:400});patch[key]=value;if(!value)patch.lock_exp=null}
+   else return NextResponse.json({error:'Field not available for quick editing'},{status:400})
+  }
+  if(patch.locked===false)patch.lock_exp=null
+  const {data,error}=await db.from('toolbox_pipeline_loans').update({...patch,updated_by:viewer.user.id,updated_at:now}).eq('workspace_id',access.workspaceId).eq('id',body.loanId).select('*').maybeSingle()
+  if(error)return NextResponse.json({error:'Could not save quick update'},{status:500})
+  return data?NextResponse.json({ok:true,loan:data}):NextResponse.json({error:'Loan not found'},{status:404})
+ }
  if(body.action==='save'){
   const parsed=parseLoan(body.loan)
   if(!parsed)return NextResponse.json({error:'Invalid loan fields'},{status:400})
