@@ -16,7 +16,7 @@ export default async function RealtorPartnerEnginePage() {
     <div className="min-h-screen bg-[#f5f7fa]">
       <Header isAdmin={viewer.isAdmin} />
       <RealtorPartnerEngine />
-      <EngineAIWidget context="Realtor Prospector" />
+      <EngineAIWidget context="Realtor Partner Engine" />
     </div>
   )
 }
