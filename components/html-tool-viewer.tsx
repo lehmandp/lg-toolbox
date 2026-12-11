@@ -17,6 +17,18 @@ async function embeddedImage(value:unknown,signal:AbortSignal):Promise<string>{
 }
 export function IsolatedHtmlFrame({html,title}:{html:string;title:string}){
  const holder=useRef<HTMLDivElement>(null)
+ const frame=useRef<HTMLIFrameElement>(null)
+ const [height,setHeight]=useState(700)
+ useEffect(()=>{
+  function receive(event:MessageEvent){
+   if(event.source!==frame.current?.contentWindow||event.origin!=='null')return
+   const d=event.data
+   if(d?.type!=='lg-html-tool-height'||typeof d.height!=='number'||!Number.isFinite(d.height)||d.height<=0)return
+   setHeight(Math.max(120,Math.min(50000,Math.ceil(d.height)+2)))
+  }
+  window.addEventListener('message',receive)
+  return()=>window.removeEventListener('message',receive)
+ },[])
  const [expanded,setExpanded]=useState(false)
  const [branding,setBranding]=useState<Record<string,string>|null>(null)
  const [brandNotice,setBrandNotice]=useState('')
@@ -45,7 +57,7 @@ export function IsolatedHtmlFrame({html,title}:{html:string;title:string}){
   return()=>{window.clearTimeout(timer);controller.abort()}
  },[branded])
  useEffect(()=>{if(!branded||branding!==null)return;const timer=window.setTimeout(()=>{setBranding({});setBrandNotice('Branding timed out. Check Professional Settings before printing.')},13000);return()=>window.clearTimeout(timer)},[branded,branding])
- return <div ref={holder} className={expanded?'fixed inset-0 z-[100] flex flex-col bg-white':'flex min-h-[75vh] flex-col bg-white border border-[#e2dcd4]'}><div className="flex items-center justify-between gap-3 border-b bg-[#faf9f7] px-4 py-3"><span className="text-xs font-medium">{title}</span><button type="button" onClick={()=>setExpanded(x=>!x)} className="border border-[#d8cec4] bg-white px-3 py-2 text-xs text-[#a26028]">{expanded?'Exit full screen':'Full screen ↗'}</button></div>{brandNotice&&branded&&<p role="status" className="border-b px-4 py-2 text-xs text-[#a26028]">{brandNotice}</p>}{branded&&branding===null?<p className="p-6 text-xs">Loading Professional Settings…</p>:<iframe title={title} srcDoc={isolatedDocument(html,branded?branding||{}:undefined)} sandbox="allow-scripts allow-modals allow-downloads" referrerPolicy="no-referrer" className="min-h-[75vh] w-full flex-1 border-0"/>}</div>
+ return <div ref={holder} className={expanded?'fixed inset-0 z-[100] overflow-y-auto bg-white':'min-w-0 bg-white border border-[#e2dcd4]'}><div className="flex items-center justify-between gap-3 border-b bg-[#faf9f7] px-4 py-3"><span className="text-xs font-medium">{title}</span><button type="button" onClick={()=>setExpanded(x=>!x)} className="border border-[#d8cec4] bg-white px-3 py-2 text-xs text-[#a26028]">{expanded?'Exit full screen':'Full screen ↗'}</button></div>{brandNotice&&branded&&<p role="status" className="border-b px-4 py-2 text-xs text-[#a26028]">{brandNotice}</p>}{branded&&branding===null?<p className="p-6 text-xs">Loading Professional Settings…</p>:<iframe ref={frame} title={title} srcDoc={isolatedDocument(html,branded?branding||{}:undefined)} sandbox="allow-scripts allow-modals allow-downloads" referrerPolicy="no-referrer" style={{height:height+'px'}} className="block w-full border-0"/>}</div>
 }
 export default function HtmlToolViewer({id}:{id:string}){
  const [tool,setTool]=useState<{name:string;html:string}|null>(null),[error,setError]=useState('')
