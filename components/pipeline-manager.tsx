@@ -45,7 +45,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  const [teamContexts,setTeamContexts]=useState<Record<string,{role:string;profile:ReportProfile|null;members:{id:string;name:string;role:string}[]}>>({})
  const [profile,setProfile]=useState<ReportProfile|null>(null)
  const [databaseReady,setDatabaseReady]=useState(false)
- const [databaseMessage,setDatabaseMessage]=useState('Demo only — team database is not activated.')
+ const [databaseMessage,setDatabaseMessage]=useState('Connecting to your team workspace…')
  const [workspaceId,setWorkspaceId]=useState('')
  const [workspaceChoices,setWorkspaceChoices]=useState<{id:string;name:string;role:string}[]>([])
  const [workspaceRole,setWorkspaceRole]=useState('owner')
