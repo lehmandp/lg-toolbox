@@ -6,7 +6,8 @@ import { createClient, createAdminClient } from '@/lib/supabase/server'
 import type { Tool } from '@/lib/types'
 import { getTeamIdentity } from '@/lib/team/identity'
 import {ensureDefaultModules} from '@/lib/default-modules'
-import StaffWorkspace from '@/components/staff-workspace'
+import { hasToolboxAiAccess } from '@/lib/ai/access'
+import { staffMayInstall } from '@/lib/team/catalog'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,9 +16,8 @@ export default async function WorkspacePreviewPage() {
   if (!viewer) redirect('/login?next=/workspace')
 
   const team = await getTeamIdentity(viewer.user,viewer.isAdmin,true)
-  if(!team.isLoanOfficer) return <div className="min-h-screen bg-[#faf9f7]"><Header staff minimal /><StaffWorkspace teams={team.teams} /></div>
-
-  await ensureDefaultModules(viewer.user.id)
+  const aiAllowed=await hasToolboxAiAccess(viewer.user.id)
+  if(team.isLoanOfficer)await ensureDefaultModules(viewer.user.id)
   const db = await createClient()
   const { data: saved, error: savedError } = await db.from('user_tools')
     .select('tool_id')
@@ -35,7 +35,7 @@ export default async function WorkspacePreviewPage() {
   }
 
   return <div className="min-h-screen">
-    <Header isAdmin={viewer.isAdmin} minimal />
-    <ToolboxWorkspacePreview catalog={items} />
+    <Header isAdmin={viewer.isAdmin} staff={!team.isLoanOfficer} minimal />
+    <ToolboxWorkspacePreview catalog={items.filter(t=>staffMayInstall(team,t))} aiAllowed={aiAllowed} welcomeName={typeof viewer.user.user_metadata?.full_name==='string'?viewer.user.user_metadata.full_name.trim().split(' ')[0]:''} />
   </div>
 }
