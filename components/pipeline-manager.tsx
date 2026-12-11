@@ -2,6 +2,7 @@
 
 import {useEffect,useMemo,useState} from 'react'
 import Link from 'next/link'
+import {printReportElement} from '@/lib/print-report'
 import LoanProgressReport, {type ReportProfile} from '@/components/loan-progress-report'
 
 type Status='Submitted'|'Conditionally Approved'|'Resubmitted'|'Clear to Close'|'Docs Out'|'Docs Signed'|'Funded'
@@ -50,6 +51,11 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  const [meeting,setMeeting]=useState(false)
  const [printReport,setPrintReport]=useState(false)
  const [reportCopied,setReportCopied]=useState(false)
+ const [reportBusy,setReportBusy]=useState<'copy'|'print'|null>(null)
+ const [reportNotice,setReportNotice]=useState('')
+ const [quickEdit,setQuickEdit]=useState<{loanId:string;field:'status'|'closing'|'contingency_removal'|'lock_exp';value:string}|null>(null)
+ const [quickSaving,setQuickSaving]=useState(false)
+ const [quickNotice,setQuickNotice]=useState('')
  const [view,setView]=useState<'pipeline'|'calendar'|'funded'>('pipeline')
  const [calendarMonth,setCalendarMonth]=useState(()=>new Date().toISOString().slice(0,7))
  const [activityLog,setActivityLog]=useState<LogEntry[]>([])
@@ -145,6 +151,8 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  const calendarDays=Array.from({length:42},(_,i)=>{const d=new Date(gridStart);d.setDate(gridStart.getDate()+i);return {date:d.toISOString().slice(0,10),current:d.getMonth()===monthDate.getMonth(),number:d.getDate()}})
  function changeMonth(amount:number){const d=new Date(monthDate.getFullYear(),monthDate.getMonth()+amount,1,12);setCalendarMonth(d.toISOString().slice(0,7))}
  async function copyReport(){
+  if(reportBusy)return
+  setReportBusy('copy');setReportCopied(false);setReportNotice('Copying…')
   const lines=[
    'PIPELINE REPORT — INTERNAL / CONFIDENTIAL',
    'Prepared: '+new Date().toLocaleString('en-US'),
@@ -166,8 +174,45 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
     ]
    })
   ]
-  try{await navigator.clipboard.writeText(lines.join('\n'));setReportCopied(true)}
-  catch{setReportCopied(false)}
+  try{await navigator.clipboard.writeText(lines.join('\n'));setReportCopied(true);setReportNotice('Copied to clipboard.')}
+  catch{setReportCopied(false);setReportNotice('Could not copy the report. Please retry.')}
+  finally{setReportBusy(null)}
+ }
+ async function printPipeline(){
+  if(reportBusy)return
+  setReportBusy('print');setReportNotice('Preparing print preview…')
+  try{await printReportElement('pipeline-print-report','landscape');setReportNotice('Print dialog opened.')}
+  catch(e){setReportNotice(e instanceof Error?e.message:'Unable to print report.')}
+  finally{setReportBusy(null)}
+ }
+ async function commitQuickEdit(){
+  if(!quickEdit||quickSaving||saving||!databaseReady||workspaceRole==='viewer')return
+  const draft=quickEdit
+  if(draft.field==='status'&&draft.value==='Funded'&&!window.confirm('Mark this loan Funded and move it to Funded & Archive?'))return
+  setQuickSaving(true);setQuickNotice('Saving…')
+  try{
+   const patch:Record<string,unknown>={[draft.field]:draft.value||null}
+   if(draft.field==='lock_exp')patch.locked=!!draft.value
+   const response=await fetch('/api/pipeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'quick_update',workspaceId,loanId:draft.loanId,patch})})
+   const result=await response.json().catch(()=>({}))
+   if(!response.ok||!result.loan)throw Error(result.error||'Unable to save change.')
+   const updated=toLoan(result.loan)
+   setData(prev=>prev.map(l=>l.id===updated.id?updated:l));setQuickEdit(null);setQuickNotice('✓ Saved')
+  }catch(e){setQuickNotice(e instanceof Error?e.message:'Unable to save change.')}
+  finally{setQuickSaving(false)}
+ }
+ function quickCell(loan:Loan,field:'status'|'closing'|'contingency_removal'|'lock_exp',label:string,value:string,display:React.ReactNode){
+  if(!databaseReady||workspaceRole==='viewer')return display
+  const isOpen=quickEdit?.loanId===loan.id&&quickEdit.field===field
+  return <div className="relative" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
+   <button type="button" title={'Quick edit '+label} aria-label={'Edit '+label+' for '+loan.borrower} disabled={quickSaving||saving} onClick={()=>{setQuickEdit({loanId:loan.id,field,value});setQuickNotice('')}} className="flex items-center gap-1 text-left hover:text-[#a26028] disabled:opacity-60">{display}<span className="text-[#a26028]" aria-hidden="true">✎</span></button>
+   {isOpen&&quickEdit&&<div className="absolute right-0 top-full z-30 mt-1 w-56 border border-[#d8cec4] bg-white p-3 shadow-lg">
+    <label className="block text-[11px] font-semibold">{label}{field==='status'?<select aria-label={label} value={quickEdit.value} onChange={e=>setQuickEdit({...quickEdit,value:e.target.value})} className={'mt-2 '+input}>{statuses.map(st=><option key={st}>{st}</option>)}</select>:<input aria-label={label} type="date" value={quickEdit.value} onChange={e=>setQuickEdit({...quickEdit,value:e.target.value})} className={'mt-2 '+input}/>}</label>
+    {field==='lock_exp'&&<p className="mt-2 text-[10px] text-[#81776b]">Set a date to lock; clear the date to float.</p>}
+    <div className="mt-3 flex justify-end gap-2"><button type="button" disabled={quickSaving} onClick={()=>setQuickEdit(null)} className="border border-[#ddd5ca] px-2 py-1.5 text-xs">Cancel</button><button type="button" disabled={quickSaving} onClick={()=>void commitQuickEdit()} className="bg-[#a26028] px-3 py-1.5 text-xs text-white disabled:opacity-60">{quickSaving?'Saving…':'Save'}</button></div>
+    {quickNotice&&<p role="status" className="mt-2 text-[11px]">{quickNotice}</p>}
+   </div>}
+  </div>
  }
  function exportFunded(){
   if(!funded.length)return
@@ -190,9 +235,9 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  return <div className="mx-auto max-w-[1280px] px-5 py-8 text-[#292621] lg:px-9">
   <div className="flex flex-wrap items-end justify-between gap-4">
    <div><div className="text-[11px] font-medium uppercase tracking-[.16em] text-[#a26028]">Native Module</div><h1 className="mt-2 text-3xl font-semibold tracking-tight">Pipeline Manager</h1><p className="mt-2 text-sm text-[#746f68]">Your pipeline, milestones, and weekly team review in one place.</p></div>
-   <div className="flex flex-wrap gap-2"><button onClick={()=>setPrintReport(true)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">Print Pipeline Report</button><button onClick={()=>setMeeting(v=>!v)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">{meeting?'Exit Update':'Pipeline Update'}</button><button disabled={!databaseReady||saving||workspaceRole==='viewer'} onClick={()=>setEditing({...blank})} className="bg-[#a26028] px-4 py-2.5 text-xs font-semibold text-white">+ Add Loan</button></div>
+   <div className="flex flex-wrap gap-2"><button onClick={()=>{setReportCopied(false);setReportNotice('');setPrintReport(true)}} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">Print Pipeline Report</button><button onClick={()=>setMeeting(v=>!v)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">{meeting?'Exit Update':'Pipeline Update'}</button><button disabled={!databaseReady||saving||workspaceRole==='viewer'} onClick={()=>setEditing({...blank})} className="bg-[#a26028] px-4 py-2.5 text-xs font-semibold text-white">+ Add Loan</button></div>
   </div>
-  {!initialWorkspaceId&&workspaceChoices.length>1&&<label className="mt-5 flex items-center gap-2 text-xs font-medium">Loan Officer <select value={workspaceId} onChange={e=>void loadPipeline(e.target.value)} className="border border-[#ded6cc] bg-white px-3 py-2">{workspaceChoices.map(workspace=><option key={workspace.id} value={workspace.id}>{workspace.name} ({workspace.role})</option>)}</select></label>}
+  {!initialWorkspaceId&&workspaceChoices.length>1&&<label className="mt-5 flex items-center gap-2 text-xs font-medium">Loan Officer <select value={workspaceId} disabled={quickSaving} onChange={e=>{setQuickEdit(null);setQuickNotice('');void loadPipeline(e.target.value)}} className="border border-[#ded6cc] bg-white px-3 py-2">{workspaceChoices.map(workspace=><option key={workspace.id} value={workspace.id}>{workspace.name} ({workspace.role})</option>)}</select></label>}
   {workspaceRole!=='owner'&&<label className="mt-4 flex items-center gap-2 text-xs"><input type="checkbox" checked={myLoans} onChange={e=>setMyLoans(e.target.checked)} className="accent-[#a26028]"/> Show only my assigned loans in list</label>}
   <div role="status" className="mt-6 border-l-[3px] border-[#a26028] bg-[#f1eae2] px-4 py-3 text-xs leading-5 text-[#675440]"><strong>{databaseReady?'Shared Pipeline Connected':'Pipeline Unavailable'}</strong> {databaseReady?'Changes are saved to your authorized workspace. ':databaseMessage+' Editing is disabled until the authorized workspace is available.'}</div>
   <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -204,14 +249,15 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
    <select aria-label="Filter loan status" value={status} onChange={e=>setStatus(e.target.value)} className="border border-[#ded6cc] bg-white px-3 py-2.5 text-xs"><option value="All">All statuses</option>{statuses.map(s=><option key={s}>{s}</option>)}</select>
    <label className="flex items-center gap-2 px-2 text-xs text-[#726d67]"><input type="checkbox" checked={includeClosed} onChange={e=>setIncludeClosed(e.target.checked)} className="accent-[#a26028]"/> Show closed</label>
   </div>
+  {quickNotice&&!quickEdit&&<p role="status" className="mt-2 text-xs text-[#74685b]">{quickNotice}</p>}
   <div className="mt-4 overflow-x-auto border border-[#e2dcd4] bg-white"><table className="w-full min-w-[850px] border-collapse">
    <thead className="bg-[#f3eee8] text-[10px] uppercase tracking-wide text-[#7d756c]"><tr>{sortColumns.map(([key,label])=><th key={key} aria-sort={sort.key===key?(sort.direction==='asc'?'ascending':'descending'):'none'} className="border-b border-[#e2dcd4] px-4 py-3 text-left font-semibold"><button type="button" onClick={()=>toggleSort(key)} className={'inline-flex items-center gap-1 whitespace-nowrap hover:text-[#a26028] '+(sort.key===key?'text-[#a26028]':'')} title={'Sort by '+label}>{label}<span aria-hidden="true" className={sort.key===key?'':'opacity-40'}>{sort.key===key?(sort.direction==='asc'?'↑':'↓'):'↕'}</span></button></th>)}</tr></thead>
    <tbody>{shown.map(loan=><tr key={loan.id} tabIndex={0} aria-label={"Open loan for "+loan.borrower} onClick={()=>setSelected(loan)} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setSelected(loan)}}} className="cursor-pointer hover:bg-[#fbf8f5] focus-visible:outline-2 focus-visible:outline-[#a26028]">
     <td className={td}><span className="font-semibold text-[#382d24]">{loan.borrower}</span></td>
     <td className={td}><div className="font-semibold">{money(loan.amount)}</div></td>
     <td className={td}><div className="font-semibold">{loan.loanType}</div><div className="mt-1 text-[#857d75]">{loan.purpose}</div></td><td className={td}>{loan.processor||'Unassigned'}</td>
-    <td className={td}><span className={'inline-block px-2 py-1 text-[11px] '+(loan.status==='Clear to Close'?'bg-[#e6f1e9] text-[#306744]':loan.status==='Conditionally Approved'?'bg-[#f5eadb] text-[#91632d]':'bg-[#f1eee9] text-[#5f554a]')}>{loan.status}</span></td>
-    <td className={td}>{deadlineBadge(loan.contingencyRemoval,'Contingency Removal')}</td><td className={td}>{loan.locked?deadlineBadge(loan.lockExp,'Rate lock expiration'):'Floating'}</td><td className={td}>{deadlineBadge(loan.closing,'Closing Date')}</td><td className={td}><div className="group relative"><div>{lastUpdate(loan)}</div><button type="button" onClick={e=>{e.stopPropagation();setSelected(loan)}} className="mt-1 text-left text-[#a26028] underline decoration-dotted underline-offset-4" aria-label={"View latest note for "+loan.borrower}>▤ {latestLog(loan.id)?"Hover for latest note":"No posted note"}</button><div className="pointer-events-none absolute bottom-full right-0 z-20 mb-2 hidden w-72 whitespace-pre-wrap break-words border border-[#d8cec4] bg-white p-3 text-left text-xs shadow-lg group-hover:block group-focus-within:block" role="tooltip"><strong>{latestLog(loan.id)?.author||"File notes"}</strong><p className="mt-1 text-[#847a70]">{latestLog(loan.id)?new Date(latestLog(loan.id).createdAt).toLocaleString():""}</p><p className="mt-2">{latestLog(loan.id)?.content||loan.notes||"No note posted yet."}</p></div></div></td>
+    <td className={td}>{quickCell(loan,'status','Status',loan.status,<span className={'inline-block px-2 py-1 text-[11px] '+(loan.status==='Clear to Close'?'bg-[#e6f1e9] text-[#306744]':loan.status==='Conditionally Approved'?'bg-[#f5eadb] text-[#91632d]':'bg-[#f1eee9] text-[#5f554a]')}>{loan.status}</span>)}</td>
+    <td className={td}>{quickCell(loan,'contingency_removal','Contingency Removal',loan.contingencyRemoval,deadlineBadge(loan.contingencyRemoval,'Contingency Removal'))}</td><td className={td}>{quickCell(loan,'lock_exp','Lock Expiration',loan.locked?loan.lockExp:'',loan.locked?deadlineBadge(loan.lockExp,'Rate lock expiration'):'Floating')}</td><td className={td}>{quickCell(loan,'closing','Closing Date',loan.closing,deadlineBadge(loan.closing,'Closing Date'))}</td><td className={td}><div className="group relative"><div>{lastUpdate(loan)}</div><button type="button" onClick={e=>{e.stopPropagation();setSelected(loan)}} className="mt-1 text-left text-[#a26028] underline decoration-dotted underline-offset-4" aria-label={"View latest note for "+loan.borrower}>▤ {latestLog(loan.id)?"Hover for latest note":"No posted note"}</button><div className="pointer-events-none absolute bottom-full right-0 z-20 mb-2 hidden w-72 whitespace-pre-wrap break-words border border-[#d8cec4] bg-white p-3 text-left text-xs shadow-lg group-hover:block group-focus-within:block" role="tooltip"><strong>{latestLog(loan.id)?.author||"File notes"}</strong><p className="mt-1 text-[#847a70]">{latestLog(loan.id)?new Date(latestLog(loan.id).createdAt).toLocaleString():""}</p><p className="mt-2">{latestLog(loan.id)?.content||loan.notes||"No note posted yet."}</p></div></div></td>
    </tr>)}{shown.length===0&&<tr><td colSpan={9} className="px-5 py-12 text-center text-sm text-[#888078]">No loans match these filters.</td></tr>}</tbody>
   </table></div>
   </>}
@@ -276,7 +322,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
    <div className="mx-auto max-w-[1150px] bg-white shadow-xl">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e7e0d8] px-6 py-4 print:hidden">
      <div><h2 className="text-base font-semibold">Pipeline Report Preview</h2><p className="mt-1 text-xs text-[#81766b]">Active loans only · US Letter landscape</p></div>
-     <div className="flex flex-wrap items-center gap-3"><button onClick={()=>void copyReport()} className="border border-[#a26028] px-4 py-2 text-xs font-semibold text-[#a26028]">{reportCopied?'Copied to Clipboard':'Copy Report for Email'}</button><button onClick={()=>window.print()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white">Print / Save PDF</button><button aria-label="Close print preview" onClick={()=>setPrintReport(false)} className="border border-[#ded6cc] px-3 py-2 text-xs">Close</button></div>
+     <div className="flex flex-wrap items-center gap-3"><button disabled={!!reportBusy} onClick={()=>void copyReport()} className="border border-[#a26028] px-4 py-2 text-xs font-semibold text-[#a26028] disabled:opacity-60">{reportBusy==='copy'?'Copying…':reportCopied?'✓ Copied':'Copy Report for Email'}</button><button disabled={!!reportBusy} onClick={()=>void printPipeline()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">{reportBusy==='print'?'Preparing…':'Print / Save PDF'}</button><span role="status" className="text-xs text-[#74685b]">{reportNotice}</span><button aria-label="Close print preview" onClick={()=>setPrintReport(false)} className="border border-[#ded6cc] px-3 py-2 text-xs">Close</button></div>
     </div>
     <section id="pipeline-print-report" className="bg-white px-7 py-7 text-[#28241f] sm:px-9">
      <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#a26028] pb-4"><div><div className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#a26028]">LG Loan Toolbox</div><h1 className="mt-1 text-2xl font-semibold">Pipeline Report</h1><p className="mt-1 text-xs text-[#726a62]">Internal team review · Active files · Confidential</p></div><div className="text-right text-xs text-[#63594f]"><p><strong>Generated:</strong> {new Date().toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</p><p className="mt-1"><strong>Prepared by:</strong> {author}</p></div></div>
@@ -289,16 +335,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
      <p className="mt-7 border-t border-[#e5dfd7] pt-3 text-[10px] text-[#81776b]">Internal team report. Latest posted notes may contain confidential file details; review before emailing outside the team. Share only with authorized team members.</p>
     </section>
    </div>
-   <style jsx global>{`@media print {
-    @page { size: letter landscape; margin: 0.45in; }
-    body * { visibility: hidden !important; }
-    #pipeline-print-report, #pipeline-print-report * { visibility: visible !important; }
-    #pipeline-print-report { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; padding: 0 !important; box-shadow: none !important; }
-    #pipeline-print-report table { width: 100%; border-collapse: collapse; }
-    #pipeline-print-report thead { display: table-header-group; }
-    #pipeline-print-report tbody tr:first-child { break-after: avoid; }
-    #pipeline-print-report { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-   }`}</style>
+
   </div>}
   <div className="mt-6 flex flex-wrap justify-between gap-3 text-xs text-[#827b73]"><p>Adapted from Loan Pilot's core pipeline fields and weekly operations workflow.</p><Link href="/teams" className="text-[#a26028] underline">Manage team access →</Link></div>
  </div>
