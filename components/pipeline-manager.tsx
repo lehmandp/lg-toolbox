@@ -9,6 +9,14 @@ type LogEntry={canDelete?:boolean;id:string;loanId:string;author:string;createdA
 type Loan={processorUserId?:string;loaUserId?:string;propertyAddress?:string;agentUpdate?:string;agentReportGeneratedAt?:string;appraisalNA?:boolean;titleNA?:boolean;insuranceNA?:boolean;termiteNA?:boolean;termiteRequested?:boolean;id:string;borrower:string;amount:number;purpose:'Purchase'|'Refi';loanType:string;processor:string;status:Status;locked:boolean;lockExp:string;submitted:string;approval:string;closing:string;notes:string;contingencyRemoval:string;appraisalOrdered:boolean;appraisalReceived:boolean;titleOrdered:boolean;titleReceived:boolean;termiteReportReceived:boolean;termiteCompletionReceived:boolean;hazardInsuranceOrdered:boolean;hazardInsuranceComplete:boolean;fundedDate:string;handoffComplete?:boolean;handoffAt?:string;handoffBy?:string;updatedAt?:string;updatedBy?:string}
 const statuses:Status[]=['Submitted','Conditionally Approved','Resubmitted','Clear to Close','Docs Out','Docs Signed','Funded']
 const closed=['Funded']
+const sortColumns=[['borrower','Borrower'],['amount','Loan Amount'],['program','Program / Purpose'],['processor','Processor'],['status','Status'],['contingencyRemoval','Contingency'],['lockExp','Lock Exp.'],['closing','Closing'],['updatedAt','Last Updated']] as const
+type SortKey=typeof sortColumns[number][0]
+function sortValue(loan:Loan,key:SortKey):string|number{
+ if(key==='program')return loan.loanType+' '+loan.purpose
+ if(key==='lockExp')return loan.locked?loan.lockExp:''
+ if(key==='amount')return loan.amount
+ return loan[key]??''
+}
 const blank:Loan={id:'',borrower:'',amount:0,purpose:'Purchase',loanType:'VA',processor:'',status:'Submitted',locked:false,lockExp:'',submitted:'',approval:'',closing:'',notes:'',contingencyRemoval:'',appraisalOrdered:false,appraisalReceived:false,titleOrdered:false,titleReceived:false,termiteReportReceived:false,termiteCompletionReceived:false,hazardInsuranceOrdered:false,hazardInsuranceComplete:false,fundedDate:''}
 const money=(value:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(value)
 const date=(value:string)=>value?new Date(value+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—'
@@ -34,7 +42,8 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  const [search,setSearch]=useState('')
  const [status,setStatus]=useState('All')
  const [includeClosed,setIncludeClosed]=useState(false)
- const [sortBy,setSortBy]=useState<'closing'|'borrower'|'amount'>('closing')
+ const [sort,setSort]=useState<{key:SortKey;direction:'asc'|'desc'}>({key:'closing',direction:'asc'})
+ const toggleSort=(key:SortKey)=>setSort(prev=>({key,direction:prev.key===key&&prev.direction==='asc'?'desc':'asc'}))
  const [selected,setSelected]=useState<Loan|null>(null)
  const [agentReport,setAgentReport]=useState<Loan|null>(null)
  const [editing,setEditing]=useState<Loan|null>(null)
@@ -168,7 +177,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
   const anchor=document.createElement('a');anchor.href=url;anchor.download='pipeline-funded-handoff-demo.csv';document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)
  }
- const shown=useMemo(()=>data.filter(l=>(!myLoans||l.processorUserId===viewerId||l.loaUserId===viewerId)&&(includeClosed||!closed.includes(l.status))&&(status==='All'||l.status===status)&&[l.borrower,l.loanType,l.processor,l.notes].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>sortBy==='borrower'?a.borrower.localeCompare(b.borrower):sortBy==='amount'?b.amount-a.amount:(a.closing||'9999').localeCompare(b.closing||'9999')),[data,search,status,includeClosed,sortBy,myLoans,viewerId])
+ const shown=useMemo(()=>data.filter(l=>(!myLoans||l.processorUserId===viewerId||l.loaUserId===viewerId)&&(includeClosed||!closed.includes(l.status))&&(status==='All'||l.status===status)&&[l.borrower,l.loanType,l.purpose,l.processor,l.notes,l.propertyAddress,l.status].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b)=>{const av=sortValue(a,sort.key),bv=sortValue(b,sort.key);if(av===''||bv==='')return av===''?(bv===''?a.borrower.localeCompare(b.borrower):1):-1;const diff=typeof av==='number'&&typeof bv==='number'?av-bv:String(av).localeCompare(String(bv),'en',{numeric:true,sensitivity:'base'});return (sort.direction==='asc'?diff:-diff)||a.borrower.localeCompare(b.borrower)}),[data,search,status,includeClosed,sort,myLoans,viewerId])
  async function save(loan:Loan){
   if(!databaseReady||workspaceRole==='viewer'||!loan.borrower.trim()||!Number.isFinite(loan.amount)||loan.amount<0||saving)return
   if(databaseReady){
@@ -189,16 +198,14 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
   <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
    {[{name:'Active Loans',value:String(active.length),sub:'Open pipeline'},{name:'Pipeline Volume',value:money(active.reduce((v,l)=>v+l.amount,0)),sub:'Active loan amounts'},{name:'Closing This Month',value:String(closingMonth.length),sub:'Scheduled active loans'},{name:'Closing Volume This Month',value:money(closingMonth.reduce((v,l)=>v+l.amount,0)),sub:'Scheduled active loan amounts'}].map(metric=><div key={metric.name} className="border border-[#e2dcd4] bg-white px-5 py-4"><div className="text-xs text-[#79726b]">{metric.name}</div><div className="mt-2 text-2xl font-semibold tracking-tight">{metric.value}</div><div className="mt-2 text-[11px] text-[#9a9085]">{metric.sub}</div></div>)}
   </div>
-  <div className="mt-6 flex gap-1 border-b border-[#dfd8cf]"><button aria-pressed={view==='pipeline'} onClick={()=>setView('pipeline')} className={'px-5 py-3 text-xs font-semibold '+(view==='pipeline'?'border-b-2 border-[#a26028] text-[#a26028]':'text-[#756c64]')}>Pipeline</button><button aria-pressed={view==='calendar'} onClick={()=>setView('calendar')} className={'px-5 py-3 text-xs font-semibold '+(view==='calendar'?'border-b-2 border-[#a26028] text-[#a26028]':'text-[#756c64]')}>Calendar Tracker</button><button aria-pressed={view==='funded'} onClick={()=>setView('funded')} className={'px-5 py-3 text-xs font-semibold '+(view==='funded'?'border-b-2 border-[#a26028] text-[#a26028]':'text-[#756c64]')}>Funded & Archive ({funded.length})</button></div>
+  <div className="mt-6 flex flex-wrap items-center gap-1 border-b border-[#dfd8cf]"><button aria-pressed={view==='pipeline'} onClick={()=>setView('pipeline')} className={'px-5 py-3 text-xs font-semibold '+(view==='pipeline'?'border-b-2 border-[#a26028] text-[#a26028]':'text-[#756c64]')}>Pipeline</button><button aria-pressed={view==='calendar'} onClick={()=>setView('calendar')} className={'px-5 py-3 text-xs font-semibold '+(view==='calendar'?'border-b-2 border-[#a26028] text-[#a26028]':'text-[#756c64]')}>Calendar Tracker</button><button aria-pressed={view==='funded'} onClick={()=>setView('funded')} className={'px-5 py-3 text-xs font-semibold '+(view==='funded'?'border-b-2 border-[#a26028] text-[#a26028]':'text-[#756c64]')}>Funded & Archive ({funded.length})</button>{view==='pipeline'&&<input aria-label="Search pipeline" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search pipeline…" className="ml-auto my-1 min-w-[180px] flex-1 max-w-[320px] border border-[#ded6cc] bg-white px-3 py-2 text-xs outline-none focus:border-[#a26028]"/>}</div>
   {view==='pipeline'&&<>
-  <div className="mt-7 flex flex-wrap items-center gap-2">
-   <input aria-label="Search pipeline" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search borrower, processor, notes…" className="min-w-[220px] flex-1 border border-[#ded6cc] bg-white px-3 py-2.5 text-xs outline-none focus:border-[#a26028]"/>
+  <div className="mt-3 flex flex-wrap items-center gap-2">
    <select aria-label="Filter loan status" value={status} onChange={e=>setStatus(e.target.value)} className="border border-[#ded6cc] bg-white px-3 py-2.5 text-xs"><option value="All">All statuses</option>{statuses.map(s=><option key={s}>{s}</option>)}</select>
-   <select aria-label="Sort loans" value={sortBy} onChange={e=>setSortBy(e.target.value as typeof sortBy)} className="border border-[#ded6cc] bg-white px-3 py-2.5 text-xs"><option value="closing">Closing date</option><option value="borrower">Borrower</option><option value="amount">Loan amount</option></select>
    <label className="flex items-center gap-2 px-2 text-xs text-[#726d67]"><input type="checkbox" checked={includeClosed} onChange={e=>setIncludeClosed(e.target.checked)} className="accent-[#a26028]"/> Show closed</label>
   </div>
   <div className="mt-4 overflow-x-auto border border-[#e2dcd4] bg-white"><table className="w-full min-w-[850px] border-collapse">
-   <thead className="bg-[#f3eee8] text-[10px] uppercase tracking-wide text-[#7d756c]"><tr>{['Borrower','Loan Amount','Program / Purpose','Processor','Status','Contingency','Lock Exp.','Closing','Last Updated'].map(label=><th key={label} className="border-b border-[#e2dcd4] px-4 py-3 text-left font-semibold">{label}</th>)}</tr></thead>
+   <thead className="bg-[#f3eee8] text-[10px] uppercase tracking-wide text-[#7d756c]"><tr>{sortColumns.map(([key,label])=><th key={key} aria-sort={sort.key===key?(sort.direction==='asc'?'ascending':'descending'):'none'} className="border-b border-[#e2dcd4] px-4 py-3 text-left font-semibold"><button type="button" onClick={()=>toggleSort(key)} className={'inline-flex items-center gap-1 whitespace-nowrap hover:text-[#a26028] '+(sort.key===key?'text-[#a26028]':'')} title={'Sort by '+label}>{label}<span aria-hidden="true" className={sort.key===key?'':'opacity-40'}>{sort.key===key?(sort.direction==='asc'?'↑':'↓'):'↕'}</span></button></th>)}</tr></thead>
    <tbody>{shown.map(loan=><tr key={loan.id} tabIndex={0} aria-label={"Open loan for "+loan.borrower} onClick={()=>setSelected(loan)} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setSelected(loan)}}} className="cursor-pointer hover:bg-[#fbf8f5] focus-visible:outline-2 focus-visible:outline-[#a26028]">
     <td className={td}><span className="font-semibold text-[#382d24]">{loan.borrower}</span></td>
     <td className={td}><div className="font-semibold">{money(loan.amount)}</div></td>
