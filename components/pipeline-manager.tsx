@@ -5,7 +5,7 @@ import Link from 'next/link'
 import LoanProgressReport, {type ReportProfile} from '@/components/loan-progress-report'
 
 type Status='Submitted'|'Conditionally Approved'|'Resubmitted'|'Clear to Close'|'Docs Out'|'Docs Signed'|'Funded'
-type LogEntry={id:string;loanId:string;author:string;createdAt:string;content:string}
+type LogEntry={canDelete?:boolean;id:string;loanId:string;author:string;createdAt:string;content:string}
 type Loan={propertyAddress?:string;agentUpdate?:string;agentReportGeneratedAt?:string;appraisalNA?:boolean;titleNA?:boolean;insuranceNA?:boolean;termiteNA?:boolean;termiteRequested?:boolean;id:string;borrower:string;amount:number;purpose:'Purchase'|'Refi';loanType:string;processor:string;status:Status;locked:boolean;lockExp:string;submitted:string;approval:string;closing:string;notes:string;contingencyRemoval:string;appraisalOrdered:boolean;appraisalReceived:boolean;titleOrdered:boolean;titleReceived:boolean;termiteReportReceived:boolean;termiteCompletionReceived:boolean;hazardInsuranceOrdered:boolean;hazardInsuranceComplete:boolean;fundedDate:string;handoffComplete?:boolean;handoffAt?:string;handoffBy?:string;updatedAt?:string;updatedBy?:string}
 const statuses:Status[]=['Submitted','Conditionally Approved','Resubmitted','Clear to Close','Docs Out','Docs Signed','Funded']
 const closed=['Funded']
@@ -15,7 +15,7 @@ const date=(value:string)=>value?new Date(value+'T12:00:00').toLocaleDateString(
 const input='w-full border border-[#ddd5ca] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#a26028]'
 const trackingRows=[['Appraisal','appraisalOrdered','appraisalReceived','appraisalNA'],['Title','titleOrdered','titleReceived','titleNA'],['Insurance','hazardInsuranceOrdered','hazardInsuranceComplete','insuranceNA'],['Termite','termiteRequested','termiteReportReceived','termiteNA']] as const
 function FileTracking({loan,onChange}:{loan:Loan;onChange?:(loan:Loan)=>void}){
- return <table className="w-full text-xs"><thead><tr className="border-b border-[#e8e1d9] text-[#81776b]"><th className="py-2 text-left">Item</th><th className="py-2">Requested</th><th className="py-2">Received</th><th className="py-2">N/A</th></tr></thead><tbody>{trackingRows.map(([label,requested,received,na])=><tr key={label} className="border-b border-[#eee8e1]"><td className="py-3 font-medium">{label}</td>{[requested,received,na].map(key=><td key={key} className="text-center"><input aria-label={label+' '+(key===requested?'requested':key===received?'received':'not applicable')} type="checkbox" checked={!!loan[key]} disabled={!onChange||(key!==na&&!!loan[na])} onChange={e=>{const v=e.target.checked;let next={...loan,[key]:v};if(key===na&&v)next={...next,[requested]:false,[received]:false};if(key===received&&v)next={...next,[requested]:true};if(key===requested&&!v)next={...next,[received]:false};onChange?.(next)}} className="accent-[#a26028]"/></td>)}</tr>)}</tbody></table>
+ return <div className="grid gap-3 sm:grid-cols-2">{trackingRows.map(([label,requested,received,na])=><label key={label} className="text-xs font-medium">{label}<select className={'mt-1.5 '+input} disabled={!onChange} value={loan[na]?'N/A':loan[received]?'Received':loan[requested]?'Requested':'Not Started'} onChange={e=>{const v=e.target.value;onChange?.({...loan,[na]:v==='N/A',[requested]:v==='Requested'||v==='Received',[received]:v==='Received'})}}>{['Not Started','Requested','Received','N/A'].map(v=><option key={v}>{v}</option>)}</select></label>)}</div>
 }
 const csvCell=(value:unknown)=>'"'+String(value??'').replace(/^[=+@\-\t\r]/,"'").replace(/"/g,'""')+'"'
 const td='border-b border-[#e8e1d8] px-4 py-4 text-left text-xs'
@@ -72,7 +72,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
    setDatabaseReady(true);setDatabaseMessage('Shared team database connected');setWorkspaceId(body.workspaceId);setWorkspaceRole(body.role)
    setWorkspaceChoices(Array.isArray(body.workspaces)?body.workspaces:[]);setProfile(body.profile??null)
    setData((body.loans??[]).map((l:Record<string,unknown>)=>toLoan(l)))
-   setActivityLog((body.activity??[]).map((e:Record<string,unknown>)=>({id:String(e.id),loanId:String(e.loan_id),author:String(e.author_name??'Team Member'),createdAt:String(e.created_at),content:String(e.content)})))
+   setActivityLog((body.activity??[]).map((e:Record<string,unknown>)=>({canDelete:!!e.can_delete,id:String(e.id),loanId:String(e.loan_id),author:String(e.author_name??'Team Member'),createdAt:String(e.created_at),content:String(e.content)})))
   } catch {setDatabaseReady(false);setDatabaseMessage('Could not connect to team database. Please retry.');setData([]);setActivityLog([])}
  }
  useEffect(()=>{void loadPipeline(initialWorkspaceId)},[initialWorkspaceId])
@@ -87,6 +87,10 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
   if(databaseReady){try{setSaving(true);await persist({action:'note',loanId,content});await loadPipeline(workspaceId);setDrafts(prev=>({...prev,[loanId]:''}))}catch(e){setDatabaseMessage(e instanceof Error?e.message:'Could not post note.')}finally{setSaving(false)}return}
   const now=new Date().toISOString();setActivityLog(prev=>[{id:crypto.randomUUID(),loanId,content,author,createdAt:now},...prev]);setData(prev=>prev.map(l=>l.id===loanId?{...l,updatedAt:now,updatedBy:author}:l));setDrafts(prev=>({...prev,[loanId]:''}))
  }
+ async function deleteNote(entry:LogEntry){
+  if(!databaseReady||saving||!entry.canDelete||!window.confirm('Delete this individual note?'))return
+  try{setSaving(true);await persist({action:'delete_note',noteId:entry.id,loanId:entry.loanId});await loadPipeline(workspaceId)}catch(e){window.alert(e instanceof Error?e.message:'Could not delete note.')}finally{setSaving(false)}
+ }
  function renderLog(loanId:string){
   const entries=activityLog.filter(e=>e.loanId===loanId)
   return <div className="space-y-3"><h3 className="text-sm font-semibold">Activity Log</h3>
@@ -94,7 +98,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
     <label className="block text-xs text-[#6f665d]">Add meeting or file review note<textarea rows={3} maxLength={4000} value={drafts[loanId]??''} onChange={event=>setDrafts(p=>({...p,[loanId]:event.target.value}))} placeholder="Enter your file update. The newest posted note appears on the printable pipeline report…" className={'mt-2 '+input}/></label>
     <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[11px] text-[#81776c]">Signed in as {author} · timestamp added automatically</span><button type="submit" disabled={saving||databaseReady&&workspaceRole==='viewer'||!(drafts[loanId]??'').trim()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">Post note</button></div>
    </form>
-   <div className="divide-y divide-[#e8e0d7] border-t border-[#e8e0d7]">{entries.map(entry=><article key={entry.id} className="py-3"><div className="flex flex-wrap justify-between gap-2 text-[11px]"><strong className="text-[#5d4530]">{entry.author}</strong><time dateTime={entry.createdAt} className="text-[#81776c]">{new Date(entry.createdAt).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</time></div><p className="mt-2 whitespace-pre-wrap text-xs leading-5">{entry.content}</p></article>)}{!entries.length&&<p className="py-4 text-xs text-[#81776c]">No notes posted yet. Add an update before generating the report.</p>}</div>
+   <div className="divide-y divide-[#e8e0d7] border-t border-[#e8e0d7]">{entries.map(entry=><article key={entry.id} className="py-3"><div className="flex flex-wrap justify-between gap-2 text-[11px]"><strong className="text-[#5d4530]">{entry.author}</strong><time dateTime={entry.createdAt} className="text-[#81776c]">{new Date(entry.createdAt).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</time>{entry.canDelete&&<button type="button" disabled={saving} onClick={()=>void deleteNote(entry)} className="text-[#9a5036] underline">Delete note</button>}</div><p className="mt-2 whitespace-pre-wrap text-xs leading-5">{entry.content}</p></article>)}{!entries.length&&<p className="py-4 text-xs text-[#81776c]">No notes posted yet. Add an update before generating the report.</p>}</div>
   </div>
  }
  const active=data.filter(l=>!closed.includes(l.status))
@@ -223,7 +227,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
          <div className="mb-4"><p className="text-sm font-semibold">01 · Loan Information</p><p className="mt-1 text-[11px] text-[#857c72]">Basic file details and ownership</p></div>
          <div className="grid gap-4 sm:grid-cols-2">
            <label className="text-xs font-medium">Borrower Name<input required maxLength={120} value={editing.borrower} onChange={e=>setEditing({...editing,borrower:e.target.value})} placeholder="Borrower name" className={'mt-1.5 '+input}/></label>
-           <label className="text-xs font-medium sm:col-span-2">Subject Property Address<textarea rows={2} maxLength={500} value={editing.propertyAddress??''} onChange={e=>setEditing({...editing,propertyAddress:e.target.value})} placeholder="Street address, city, state, ZIP" className={'mt-1.5 '+input}/></label><label className="text-xs font-medium">Loan Amount<input min={0} type="number" value={editing.amount} onChange={e=>setEditing({...editing,amount:Number(e.target.value)})} className={'mt-1.5 '+input}/></label>
+           <label className="text-xs font-medium">Subject Property Address<input maxLength={160} value={editing.propertyAddress??''} onChange={e=>setEditing({...editing,propertyAddress:e.target.value})} placeholder="123 Main Street" className={'mt-1.5 '+input}/></label><label className="text-xs font-medium">Loan Amount<input inputMode="numeric" value={money(editing.amount)} onChange={e=>{const digits=e.target.value.replace(/[^0-9]/g,'').slice(0,12);setEditing({...editing,amount:Number(digits)})}} className={'mt-1.5 '+input}/></label>
            <label className="text-xs font-medium">Purpose<select value={editing.purpose} onChange={e=>setEditing({...editing,purpose:e.target.value as Loan['purpose']})} className={'mt-1.5 '+input}><option>Purchase</option><option>Refi</option></select></label>
            <label className="text-xs font-medium">Loan Program<select value={editing.loanType} onChange={e=>setEditing({...editing,loanType:e.target.value})} className={'mt-1.5 '+input}>{['VA','Conventional','FHA','USDA','Jumbo','Other'].map(t=><option key={t}>{t}</option>)}</select></label>
            <label className="text-xs font-medium">Processor<input maxLength={120} value={editing.processor} onChange={e=>setEditing({...editing,processor:e.target.value})} placeholder="Team assignment (demo)" className={'mt-1.5 '+input}/></label>
@@ -233,15 +237,14 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
        <section className="border border-[#e8e1d9] bg-white p-5">
          <div className="mb-4"><p className="text-sm font-semibold">02 · Important Dates</p><p className="mt-1 text-[11px] text-[#857c72]">These dates automatically appear in Calendar Tracker.</p></div>
          <div className="grid gap-4 sm:grid-cols-2">
-           {([['contingencyRemoval','Contingency Removal'],['closing','Scheduled Closing'],['submitted','Submitted'],['approval','Conditional Approval'],['fundedDate','Funded Date']] as const).map(([field,label])=><label key={field} className="text-xs font-medium">{label}<input type="date" value={editing[field]} onChange={e=>setEditing({...editing,[field]:e.target.value})} className={'mt-1.5 '+input}/></label>)}
-           <div className="space-y-3">
-             <label className="flex items-center gap-2 text-xs font-medium"><input type="checkbox" checked={editing.locked} onChange={e=>setEditing({...editing,locked:e.target.checked})} className="accent-[#a26028]"/> Rate Locked</label>
-             <label className="block text-xs font-medium">Lock Expiration<input type="date" disabled={!editing.locked} value={editing.lockExp} onChange={e=>setEditing({...editing,lockExp:e.target.value})} className={'mt-1.5 disabled:opacity-40 '+input}/></label>
-           </div>
+           {([['contingencyRemoval','Contingency Removal'],['closing','Scheduled Closing'],['submitted','Submitted'],['approval','Conditional Approval']] as const).map(([field,label])=><label key={field} className="text-xs font-medium">{label}<input type="date" value={editing[field]} onChange={e=>setEditing({...editing,[field]:e.target.value})} className={'mt-1.5 '+input}/></label>)}
+           <label className="text-xs font-medium">Rate Status<select value={editing.locked?'Locked':'Floating'} onChange={e=>setEditing({...editing,locked:e.target.value==='Locked',lockExp:e.target.value==='Locked'?editing.lockExp:''})} className={'mt-1.5 '+input}><option>Floating</option><option>Locked</option></select></label>
+           <label className="text-xs font-medium">Lock Expiration<input type="date" disabled={!editing.locked} value={editing.lockExp} onChange={e=>setEditing({...editing,lockExp:e.target.value})} className={'mt-1.5 disabled:opacity-40 '+input}/></label>
+           <label className="text-xs font-medium">Funded Date<input type="date" value={editing.fundedDate} onChange={e=>setEditing({...editing,fundedDate:e.target.value})} className={'mt-1.5 '+input}/></label>
          </div>
        </section>
        <section className="border border-[#e8e1d9] bg-white p-5">
-         <div className="mb-4"><p className="text-sm font-semibold">03 · File Tracking</p><p className="mt-1 text-[11px] text-[#857c72]">Requested, received or not applicable. Internal tracking only.</p></div><FileTracking loan={editing} onChange={setEditing}/></section>
+         <div className="mb-4"><p className="text-sm font-semibold">03 · File Tracking</p><p className="mt-1 text-[11px] text-[#857c72]">Select one status per item. Internal tracking only.</p></div><FileTracking loan={editing} onChange={setEditing}/></section>
        <section className="border border-[#e8e1d9] bg-white p-5">
          <div className="mb-4"><p className="text-sm font-semibold">04 · File Notes</p><p className="mt-1 text-[11px] text-[#857c72]">General file notes. Weekly meeting follow-ups are tracked separately.</p></div>
          <label className="text-xs font-medium">Loan Notes<textarea value={editing.notes} maxLength={2500} onChange={e=>setEditing({...editing,notes:e.target.value})} rows={4} placeholder="Key file information, lender updates, and considerations…" className={'mt-1.5 '+input}/></label>
