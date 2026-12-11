@@ -17,6 +17,6 @@ export async function GET(){
  ])
  if(catalog.error||library.error)return NextResponse.json({error:'Marketplace temporarily unavailable'},{status:503})
  const installed=new Set((library.data??[]).map(row=>row.tool_id))
- const tools:ToolWithState[]=((catalog.data??[]) as Tool[]).filter(tool=>staffMayInstall(team,tool)).map(tool=>({...tool,inLibrary:installed.has(tool.id),locked:false}))
+ const tools:ToolWithState[]=((catalog.data??[]) as Tool[]).filter(tool=>staffMayInstall(team,tool)).map(tool=>({...tool,name:tool.tool_url==='/realtor-partner-engine'?'Realtor Prospector':tool.tool_url==='/post-close-process'?'Post Close Manager':tool.tool_url==='/loan-pilot'?'Pipeline Manager':tool.name,inLibrary:installed.has(tool.id),locked:false}))
  return NextResponse.json({tools},{headers:{'Cache-Control':'no-store'}})
 }
