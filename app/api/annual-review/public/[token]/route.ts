@@ -3,10 +3,18 @@ import {createAdminClient} from '@/lib/supabase/server'
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}})
 type Context={params:Promise<{token:string}>}
 const valid=(t:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t)
-async function owner(token:string){if(!valid(token))return null;const {data}=await createAdminClient().from('toolbox_review_forms').select('user_id').eq('token',token).maybeSingle();return data?.user_id??null}
+function expandToken(token:string){
+ if(valid(token))return token
+ if(!/^[A-Za-z0-9_-]{22}$/.test(token))return null
+ const bytes=Buffer.from(token,'base64url')
+ if(bytes.length!==16||bytes.toString('base64url')!==token)return null
+ const hex=bytes.toString('hex')
+ return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-')
+}
+async function owner(code:string){const token=expandToken(code);if(!token)return null;const {data}=await createAdminClient().from('toolbox_review_forms').select('user_id').eq('token',token).maybeSingle();return data?.user_id??null}
 export async function GET(_req:Request,ctx:Context){
  const uid=await owner((await ctx.params).token);if(!uid)return reply({error:'Form not found'},404)
- const {data,error}=await createAdminClient().from('toolbox_profiles').select('full_name,company,nmls,company_nmls,logo_url,headshot_url,branding_default,disclosure,phone,email').eq('user_id',uid).maybeSingle()
+ const {data,error}=await createAdminClient().from('toolbox_profiles').select('full_name,company,nmls,company_nmls,logo_url,headshot_url,branding_default,disclosure,phone,email,website,license_state,license_number,business_address,tagline').eq('user_id',uid).maybeSingle()
  return error?reply({error:'Branding unavailable'},503):reply({profile:data??{}})
 }
 const allowed=new Set('fullName email property residence lifeChanges lifeChangeNotes homeSatisfaction homeChallenges paymentChange insuranceReview ownershipIssues expenseNotes mortgageGoal strikeTarget strikeCustom mortgageOpportunities payoff mortgageQuestions valueAwareness cma improvements improvementNotes equityPlans equityNotes moveTimeline futurePlans currentHomeDisposition futurePlanningHelp professionalNeeds recommendProfessional professionalInfo professionalEmail professionalPhone referrals otherQuestions delivery'.split(' '))
