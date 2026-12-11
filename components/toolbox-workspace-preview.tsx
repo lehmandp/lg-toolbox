@@ -7,6 +7,7 @@ import InlineNativeModule, { isInlineNativeModule } from '@/components/workspace
 import TasksModule from '@/components/tasks-module'
 import AIWorkspace from '@/components/ai-workspace'
 import {marketplaceSection} from '@/lib/marketplace-kind'
+import HtmlToolViewer from '@/components/html-tool-viewer'
 import MarketplaceWorkspace from '@/components/marketplace-workspace'
 
 type NavIcon='panel'|'home'|'ai'|'tasks'|'target'|'people'|'loan'|'house'|'apps'|'external'|'tools'|'market'
@@ -220,7 +221,7 @@ export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, welco
             </div>)}
           </div>
           <button onClick={()=>open('Marketplace','/marketplace','module')} className="mt-8 text-sm text-primary underline">Browse Marketplace →</button>
-        </main> : isInlineNativeModule(tab.href) ? <InlineNativeModule path={tab.href} /> : (tab.href === '/loan-pilot' || tab.href === '/post-close') ? <main className="mx-auto max-w-3xl px-7 py-20"><h1>{tab.name}</h1><p className="mt-4 text-sm text-muted-foreground">This native module is not yet connected to the Toolbox. The workspace is ready for it when the module is available.</p></main> : tab.href.startsWith('/') || /^https?:\/\//.test(tab.href) ? <main className="flex min-h-[75vh] flex-col"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2ded8] bg-[#faf9f7] px-5 py-3"><span className="text-xs text-muted-foreground">{tab.kind==='tool'?'Native tool':'Native app'}</span><button onClick={()=>openNewWindow(tab.href)} className="text-xs text-primary">Open in new browser tab ↗</button></div><iframe title={tab.name} src={tab.href} referrerPolicy="strict-origin-when-cross-origin" className="min-h-[75vh] w-full flex-1 border-0" /></main> : null}
+        </main> : tab.href.startsWith('/html-tool/') ? <HtmlToolViewer id={tab.href.split('/')[2]}/> : isInlineNativeModule(tab.href) ? <InlineNativeModule path={tab.href} /> : (tab.href === '/loan-pilot' || tab.href === '/post-close') ? <main className="mx-auto max-w-3xl px-7 py-20"><h1>{tab.name}</h1><p className="mt-4 text-sm text-muted-foreground">This native module is not yet connected to the Toolbox. The workspace is ready for it when the module is available.</p></main> : tab.href.startsWith('/') || /^https?:\/\//.test(tab.href) ? <main className="flex min-h-[75vh] flex-col"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2ded8] bg-[#faf9f7] px-5 py-3"><span className="text-xs text-muted-foreground">{tab.kind==='tool'?'Native tool':'Native app'}</span><button onClick={()=>openNewWindow(tab.href)} className="text-xs text-primary">Open in new browser tab ↗</button></div><iframe title={tab.name} src={tab.href} referrerPolicy="strict-origin-when-cross-origin" className="min-h-[75vh] w-full flex-1 border-0" /></main> : null}
       </div>)}
 
     </div>
