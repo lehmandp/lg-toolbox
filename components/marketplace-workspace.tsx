@@ -62,7 +62,7 @@ export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onL
   <div className="border-b border-[#e1d9d0] pb-7">
    <p className="text-[11px] font-semibold uppercase tracking-[.17em] text-[#a26028]">Customize your workspace</p>
    <h1 className="mt-2 text-3xl font-semibold tracking-tight">Explore the Toolbox</h1>
-   <p className="mt-3 max-w-[740px] text-sm leading-6 text-[#746b62]">Your four starter apps are installed automatically. Keep what you use, uninstall what you don't, and add new apps, tools or external apps at any time.</p>
+   <p className="mt-3 max-w-[740px] text-sm leading-6 text-[#746b62]">Choose the apps and tools you use. Native app availability follows your account and team permissions.</p>
   </div>
   <div className="mt-7 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
    {sections.map(s=><button key={s.key} aria-pressed={section===s.key} onClick={()=>{setSection(s.key);setQuery('');setPrice('all')}} className={'min-h-[126px] rounded border p-5 text-left transition-colors '+(section===s.key?'border-[#b78456] bg-[#f3ebe1]':'border-[#e6dfd7] bg-white hover:border-[#b78456]')}>
@@ -70,7 +70,7 @@ export default function MarketplaceWorkspace({onLibraryChange,onOpenNative}:{onL
      <p className="mt-3 text-xs leading-5 text-[#7a7066]">{s.description}</p>
    </button>)}
   </div>
-  {section==='modules'&&<div className="mt-7 border-l-2 border-[#a26028] bg-white px-5 py-4 text-xs leading-6 text-[#776d62]">The four starter apps are automatically installed when your account is created. You can uninstall or reinstall any of them below. Your saved module data is preserved.</div>}
+  {section==='modules'&&<div className="mt-7 border-l-2 border-[#a26028] bg-white px-5 py-4 text-xs leading-6 text-[#776d62]">Install or uninstall available apps below. Your saved module data is preserved.</div>}
   <section className="mt-8">
    <div className="flex flex-wrap items-end justify-between gap-4">
     <div><h2 className="text-lg font-semibold">{section==='modules'?'Native Apps':sections.find(s=>s.key===section)?.name}</h2>
