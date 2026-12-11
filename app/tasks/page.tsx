@@ -9,6 +9,5 @@ export default async function TasksPage(){
  const viewer=await getViewer()
  if(!viewer)redirect('/login?next=/tasks')
  const identity=await getTeamIdentity(viewer.user,viewer.isAdmin)
- if(!identity.isLoanOfficer)redirect('/workspace')
- return <div className="min-h-screen bg-[#faf9f7]"><Header isAdmin={viewer.isAdmin}/><TasksModule/></div>
+ return <div className="min-h-screen bg-[#faf9f7]"><Header isAdmin={viewer.isAdmin} staff={!identity.isLoanOfficer}/><TasksModule/></div>
 }
