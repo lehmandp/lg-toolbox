@@ -74,7 +74,7 @@ export async function GET(req:Request){
  const owner=choices.find(w=>w.id===access.workspaceId)?.owner_user_id
  const profile=owner?await db.from('toolbox_profiles').select('full_name,company,nmls,company_nmls,phone,email,website,license_state,license_number,tagline,disclosure,logo_url,headshot_url').eq('user_id',owner).maybeSingle():null
  if(profile?.error)return NextResponse.json({error:'Could not load team branding'},{status:500})
- return NextResponse.json({workspaceId:access.workspaceId,role:access.role,workspaces:namedChoices,profile:profile?.data??null,loans:loans.data??[],activity:logs.data??[]},{headers:{'Cache-Control':'no-store'}})
+ return NextResponse.json({workspaceId:access.workspaceId,role:access.role,workspaces:namedChoices,profile:profile?.data??null,loans:loans.data??[],activity:(logs.data??[]).map(e=>({...e,can_delete:access.role!=='viewer'&&(access.owner||e.author_user_id===viewer.user.id)}))},{headers:{'Cache-Control':'no-store'}})
 }
 export async function POST(req:Request){
  const viewer=await getViewer()
@@ -105,6 +105,14 @@ export async function POST(req:Request){
   const {data,error}=await db.from('toolbox_pipeline_loans').update(patch).eq('workspace_id',access.workspaceId).eq('id',body.loanId).select('id').maybeSingle()
   if(error)return NextResponse.json({error:'Could not save agent update'},{status:500})
   return data?NextResponse.json({ok:true}):NextResponse.json({error:'Loan not found'},{status:404})
+ }
+ if(body.action==='delete_note'){
+  if(!uuid(body.noteId)||!uuid(body.loanId))return NextResponse.json({error:'Invalid note ID'},{status:400})
+  let q=db.from('toolbox_pipeline_activity').delete().eq('workspace_id',access.workspaceId).eq('loan_id',body.loanId).eq('id',body.noteId)
+  if(!access.owner)q=q.eq('author_user_id',viewer.user.id)
+  const {data,error}=await q.select('id').maybeSingle()
+  if(error)return NextResponse.json({error:'Could not delete note'},{status:500})
+  return data?NextResponse.json({ok:true}):NextResponse.json({error:'Note not found or not authorized'},{status:404})
  }
  if(body.action==='note'){
   if(!uuid(body.loanId)||typeof body.content!=='string'||!body.content.trim()||body.content.trim().length>4000)return NextResponse.json({error:'Invalid note'},{status:400})
