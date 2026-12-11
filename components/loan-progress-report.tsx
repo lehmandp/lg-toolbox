@@ -1,5 +1,6 @@
 'use client'
 import {useState} from 'react'
+import {printReportElement} from '@/lib/print-report'
 
 export type ProgressLoan={borrower:string;loanType:string;purpose:string;status:string;closing:string;contingencyRemoval:string;propertyAddress?:string;agentUpdate?:string;agentReportGeneratedAt?:string}
 export type ReportProfile={full_name?:string;company?:string;nmls?:string;company_nmls?:string;phone?:string;email?:string;website?:string;license_state?:string;license_number?:string;tagline?:string;disclosure?:string;logo_url?:string;headshot_url?:string}
@@ -11,29 +12,30 @@ const stageIndex:Record<string,number>={'Submitted':0,'Conditionally Approved':1
 export default function LoanProgressReport({loan,profile,readOnly=false,onSave,onClose}:Props){
  const [message,setMessage]=useState(loan.agentUpdate||'We are making progress toward closing and will continue to keep everyone informed. Please let us know if you need anything from our team.')
  const [notice,setNotice]=useState('')
- const [busy,setBusy]=useState(false)
+ const [busy,setBusy]=useState<'save'|'copy'|'print'|null>(null)
+ const [completed,setCompleted]=useState<'save'|'copy'|'print'|null>(null)
  const current=stageIndex[loan.status]??0
  const prepared=new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})
  const disclosure=[profile?.nmls?'Individual NMLS #'+profile.nmls:'',profile?.company_nmls?'Company NMLS #'+profile.company_nmls:'',[profile?.license_state,profile?.license_number].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
  const phone=phoneFormat(profile?.phone)
  const text=['LOAN PROGRESS REPORT',loan.propertyAddress||'Subject property not yet entered','Prepared '+prepared,'Current status: '+loan.status,'Contingency removal: '+fmt(loan.contingencyRemoval),'Scheduled closing: '+fmt(loan.closing),'','Your Loan Update:',message,'','Thank you for the opportunity to work together on this transaction. Our team is available to assist throughout the process and help support a smooth closing.',profile?.full_name,profile?.company,phone,profile?.email,profile?.website,disclosure,profile?.disclosure,'Anticipated dates and loan status are subject to change.'].filter(v=>v!==undefined).join('\n')
  async function act(kind:'save'|'copy'|'print'){
-  setBusy(true);setNotice('')
+  if(busy)return
+  setBusy(kind);setCompleted(null);setNotice(kind==='copy'?'Copying…':kind==='print'?'Preparing print preview…':'Saving update…')
   try{
-   if(!readOnly)await onSave(message,kind!=='save')
-   if(kind==='copy'){await navigator.clipboard.writeText(text);setNotice('Copied report text.')}
-   else if(kind==='print'){window.print();setNotice('Report prepared.')}
-   else setNotice('Agent-facing update saved.')
+   if(kind==='copy'){await navigator.clipboard.writeText(text);setCompleted('copy');setNotice('Copied to clipboard.');if(!readOnly)try{await onSave(message,true)}catch{setNotice('Copied to clipboard, but the update could not be saved.')}}
+   else if(kind==='print'){if(!readOnly)await onSave(message,true);await printReportElement('agent-progress-print','portrait');setCompleted('print');setNotice('Print dialog opened.')}
+   else{if(!readOnly)await onSave(message,false);setCompleted('save');setNotice('Agent-facing update saved.')}
   }catch(e){setNotice(e instanceof Error?e.message:'Unable to prepare report.')}
-  finally{setBusy(false)}
+  finally{setBusy(null)}
  }
  return <div className="fixed inset-0 z-[90] overflow-auto bg-black/50 p-3 sm:p-6" onMouseDown={event=>{if(event.target===event.currentTarget)onClose()}}>
   <div className="mx-auto max-w-[790px] bg-white shadow-xl">
    <div className="space-y-3 border-b border-[#e7e0d8] bg-[#faf8f5] px-6 py-4 print:hidden">
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-base font-semibold">Agent Progress Report</h2><p className="mt-1 text-xs text-[#82796f]">Separate from internal activity notes. Review before sharing.</p></div><button onClick={onClose} className="border border-[#ddd5cb] bg-white px-3 py-2 text-xs">Close</button></div>
     <label className="block text-xs font-semibold" htmlFor="agent-update">Agent-facing update</label>
-    <textarea id="agent-update" readOnly={readOnly} className="w-full border border-[#dcd4ca] bg-white px-3 py-3 text-sm leading-6" rows={4} maxLength={2200} value={message} onChange={e=>{setMessage(e.target.value);setNotice('')}}/>
-    <div className="flex flex-wrap items-center gap-2">{!readOnly&&<button disabled={busy} onClick={()=>void act('save')} className="border border-[#a26028] bg-white px-3 py-2 text-xs text-[#a26028]">Save Update</button>}<button disabled={busy} onClick={()=>void act('copy')} className="border border-[#a26028] bg-white px-3 py-2 text-xs text-[#a26028]">Copy Email</button><button disabled={busy} onClick={()=>void act('print')} className="bg-[#a26028] px-3 py-2 text-xs text-white">Print / PDF</button><span role="status" className="text-xs text-[#74685b]">{notice}</span></div>
+    <textarea id="agent-update" readOnly={readOnly} className="w-full border border-[#dcd4ca] bg-white px-3 py-3 text-sm leading-6" rows={4} maxLength={2200} value={message} onChange={e=>{setMessage(e.target.value);setNotice('');setCompleted(null)}}/>
+    <div className="flex flex-wrap items-center gap-2">{!readOnly&&<button disabled={!!busy} onClick={()=>void act('save')} className="border border-[#a26028] bg-white px-3 py-2 text-xs text-[#a26028] disabled:opacity-60">{busy==='save'?'Saving…':completed==='save'?'✓ Saved':'Save Update'}</button>}<button disabled={!!busy} onClick={()=>void act('copy')} className="border border-[#a26028] bg-white px-3 py-2 text-xs text-[#a26028] disabled:opacity-60">{completed==='copy'?'✓ Copied':busy==='copy'?'Copying…':'Copy Email'}</button><button disabled={!!busy} onClick={()=>void act('print')} className="bg-[#a26028] px-3 py-2 text-xs text-white disabled:opacity-60">{busy==='print'?'Preparing…':completed==='print'?'Print Again':'Print / PDF'}</button><span role="status" className="text-xs text-[#74685b]">{notice}</span></div>
     <p className="text-[11px] text-[#81776b]">{loan.agentReportGeneratedAt?'Last prepared: '+new Date(loan.agentReportGeneratedAt).toLocaleString():'No previous report generation recorded.'} · Preparation does not indicate delivery.</p>
     {!loan.propertyAddress&&<p className="text-xs text-[#9c5c31]">Add a subject property address in Edit Loan for a complete report.</p>}
     {profile&&!profile.email&&<p className="text-xs text-[#9c5c31]">Add an email address in Professional Settings to include it in the signature.</p>}
@@ -54,6 +56,6 @@ export default function LoanProgressReport({loan,profile,readOnly=false,onSave,o
     <p className="whitespace-pre-wrap text-[10px] leading-4 text-[#81776b]">{disclosure}{disclosure&&' · '}{profile?.disclosure}{profile?.disclosure&&'\n'}Anticipated dates and loan status are subject to change.</p>
    </section>
   </div>
-  <style jsx global>{`@media print { @page { size: letter portrait; margin: 0.55in; } body * {visibility:hidden!important} #agent-progress-print,#agent-progress-print * {visibility:visible!important} #agent-progress-print {position:absolute!important;left:0!important;top:0!important;width:100%!important;box-shadow:none!important;padding:0!important;print-color-adjust:exact;-webkit-print-color-adjust:exact} }`}</style>
+
  </div>
 }
