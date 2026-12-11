@@ -71,7 +71,7 @@ export default function Header({isAdmin=false,staff=false,minimal=false}:HeaderP
  const photo=profile?.headshot_url
  const safePhoto=typeof photo==='string'&&/^https:\/\//.test(photo)?photo:''
  const navItems=[
-  ...(user?staff?[{label:'My Workspace',href:'/workspace'},{label:'Settings',href:'/settings'}]:
+  ...(user?staff?[{label:'My Toolbox',href:'/workspace'},{label:'Marketplace',href:'/marketplace'},{label:'Settings',href:'/settings'}]:
    [{label:'My Toolbox',href:'/workspace'},{label:'Marketplace',href:'/marketplace'},{label:'Toolbox AI',href:'/toolbox-ai'},{label:'Settings',href:'/settings'}]:[]),
   ...(isAdmin?[{label:'Admin',href:'/admin'}]:[])
  ]
@@ -115,7 +115,7 @@ export default function Header({isAdmin=false,staff=false,minimal=false}:HeaderP
       <div className="py-2" role="none">
        {!minimal&&menuLink('/workspace',staff?'My Workspace':'My Toolbox',ico('users'))}
        {menuLink('/settings',staff?'Account Settings':'Professional Settings',ico('settings'))}
-       {!staff&&menuLink('/settings#team-management','Team Management',ico('users'))}
+       {staff?menuLink('/teams','My Teams',ico('users')):menuLink('/settings#team-management','Team Management',ico('users'))}
       </div>
       {isAdmin&&<div className="border-t border-[#eee8e1] py-2">{menuLink('/admin','Admin Dashboard',ico('shield'))}</div>}
       <div className="border-t border-[#eee8e1] pt-2">
