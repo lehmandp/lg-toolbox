@@ -36,6 +36,6 @@ export default async function WorkspacePreviewPage() {
 
   return <div className="min-h-screen">
     <Header isAdmin={viewer.isAdmin} staff={!team.isLoanOfficer} minimal />
-    <ToolboxWorkspacePreview catalog={items.filter(t=>staffMayInstall(team,t))} aiAllowed={aiAllowed} welcomeName={typeof viewer.user.user_metadata?.full_name==='string'?viewer.user.user_metadata.full_name.trim().split(' ')[0]:''} />
+    <ToolboxWorkspacePreview viewerId={viewer.user.id} catalog={items.filter(t=>staffMayInstall(team,t))} aiAllowed={aiAllowed} welcomeName={typeof viewer.user.user_metadata?.full_name==='string'?viewer.user.user_metadata.full_name.trim().split(' ')[0]:''} />
   </div>
 }
