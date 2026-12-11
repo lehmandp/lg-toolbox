@@ -1,6 +1,5 @@
 import {NextResponse} from 'next/server'
 import {createClient} from '@/lib/supabase/server'
-import {hasToolboxAiAccess} from '@/lib/ai/access'
 
 const fail=(message:string,status=400)=>NextResponse.json({error:message},{status})
 const safeId=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0
@@ -18,12 +17,11 @@ async function authorized(){
  const db=await createClient()
  const {data:{user}}=await db.auth.getUser()
  if(!user)return null
- if(!await hasToolboxAiAccess(user.id))return null
  return {db,user}
 }
 export async function GET(){
  const context=await authorized()
- if(!context)return fail('Loan Officer sign-in required',403)
+ if(!context)return fail('Sign-in required',403)
  const {db,user}=context
  const [tasks,projects]=await Promise.all([
   db.from('toolbox_tasks').select('id,title,done').eq('user_id',user.id).order('created_at',{ascending:false}).limit(500),
@@ -34,7 +32,7 @@ export async function GET(){
 }
 export async function POST(req:Request){
  const context=await authorized()
- if(!context)return fail('Loan Officer sign-in required',403)
+ if(!context)return fail('Sign-in required',403)
  const {db,user}=context
  const body=await req.json().catch(()=>null)
  if(!body||typeof body!=='object'||Array.isArray(body))return fail('Invalid request')
