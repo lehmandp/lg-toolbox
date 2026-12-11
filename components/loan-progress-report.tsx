@@ -52,8 +52,8 @@ export default function LoanProgressReport({loan,profile,readOnly=false,onSave,o
     </div>
     <div><h3 className="text-lg font-semibold">Your Loan Update</h3><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{message||'No additional update.'}</p></div>
     <div className="border-t border-[#ded6cc] pt-4"><h3 className="text-lg font-semibold">We're here to help.</h3><p className="mt-2 text-sm leading-6 text-[#62594f]">Thank you for the opportunity to work together on this transaction. Our team is available to assist throughout the process and help support a smooth closing.</p></div>
-    <div className="flex items-center gap-5 bg-[#302c27] p-5 text-white">{profile?.headshot_url&&<img src={profile.headshot_url} alt="Loan officer" className="h-24 w-20 object-cover"/>}<div className="min-w-0"><p className="text-lg font-semibold">{profile?.full_name||'Your lending team'}</p><p className="text-sm text-[#d9c4af]">{profile?.company}</p><div className="mt-2 space-y-1 break-words text-xs">{[phone,profile?.email,profile?.website].filter(Boolean).map((v,i)=><p key={i}>{v}</p>)}</div></div></div>
-    <p className="whitespace-pre-wrap text-[10px] leading-4 text-[#81776b]">{disclosure}{disclosure&&' · '}{profile?.disclosure}{profile?.disclosure&&'\n'}Anticipated dates and loan status are subject to change.</p>
+    <div className="agent-signature flex items-center gap-5 bg-[#302c27] p-5 text-white">{profile?.headshot_url&&<img src={profile.headshot_url} alt="Loan officer" className="h-24 w-20 object-cover"/>}<div className="min-w-0"><p className="text-lg font-semibold">{profile?.full_name||'Your lending team'}</p><p className="text-sm text-[#d9c4af]">{profile?.company}</p><div className="mt-2 space-y-1 break-words text-xs">{[phone,profile?.email,profile?.website].filter(Boolean).map((v,i)=><p key={i}>{v}</p>)}</div></div></div>
+    <p className="agent-disclosure whitespace-pre-wrap text-[10px] leading-4 text-[#81776b]">{disclosure}{disclosure&&' · '}{profile?.disclosure}{profile?.disclosure&&'\n'}Anticipated dates and loan status are subject to change.</p>
    </section>
   </div>
 
