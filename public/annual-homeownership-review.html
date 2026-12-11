@@ -79,21 +79,17 @@ fetch(endpoint,{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('This que
 const form=document.getElementById('reviewForm'),steps=Array.from(document.querySelectorAll('.step')),nav=document.querySelector('.nav'),complete=document.getElementById('complete'),list=document.getElementById('stepsList');let current=0;
 steps.forEach((s,i)=>{const li=document.createElement('li');li.innerHTML='<span>'+(i+1)+'</span><div>'+s.dataset.name+'</div>';list.appendChild(li)});
 function updateConditionals(){document.querySelectorAll('[data-show]').forEach(el=>{const rule=el.dataset.show;const p=rule.indexOf(':');const name=rule.slice(0,p),allowed=rule.slice(p+1).split('|');const selected=Array.from(form.querySelectorAll('[name="'+name+'"]:checked')).some(x=>allowed.includes(x.value));el.classList.toggle('show',selected);el.querySelectorAll('input,textarea').forEach(x=>{x.disabled=!selected;if(!selected){if(x.type==='radio'||x.type==='checkbox')x.checked=false;else x.value=''}})});const strike=document.getElementById('strikePriceGoals');const wantsTarget=Array.from(form.querySelectorAll('[name="mortgageGoal"]:checked,[name="mortgageOpportunities"]:checked')).some(x=>x.value==='Lower monthly payment'||x.value==='Lower interest rate or payment');strike.classList.toggle('show',wantsTarget);strike.querySelectorAll('input,textarea').forEach(x=>{x.disabled=!wantsTarget;if(!wantsTarget){if(x.type==='radio'||x.type==='checkbox')x.checked=false;else x.value=''}})}
-function show(shouldScroll=true){steps.forEach((s,i)=>{s.classList.toggle('active',i===current)});document.getElementById('progressName').textContent=steps[current].dataset.name.toUpperCase();document.getElementById('progressCount').textContent=(current+1)+' OF '+steps.length;document.getElementById('bar').style.width=((current+1)/steps.length*100)+'%';document.getElementById('back').style.visibility=current?'visible':'hidden';document.getElementById('next').textContent=current===steps.length-1?'Submit My Annual Review ✓':'Continue →';Array.from(list.children).forEach((li,i)=>li.classList.toggle('current',i===current));updateConditionals();if(shouldScroll){
-  // Unfocus the Continue/Previous button so it cannot pull the iframe back down.
-  if(document.activeElement && typeof document.activeElement.blur==='function') document.activeElement.blur();
-  // First update the iframe's own scroll position, then ask the parent Wix page to move.
-  const resetPosition=()=>{
-    window.scrollTo(0,0);
-    document.documentElement.scrollTop=0;
-    if(document.body) document.body.scrollTop=0;
-  };
-  resetPosition();
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    resetPosition();
-    
-  }));
-}}
+function scrollToQuestions(){
+  const panel=document.querySelector('.formcard');
+  if(!panel)return;
+  if(document.activeElement && typeof document.activeElement.blur==='function')document.activeElement.blur();
+  requestAnimationFrame(()=>{
+    const top=Math.max(0,window.scrollY+panel.getBoundingClientRect().top-16);
+    window.scrollTo({top,behavior:'instant'});
+  });
+}
+function show(shouldScroll=true){steps.forEach((s,i)=>{s.classList.toggle('active',i===current)});document.getElementById('progressName').textContent=steps[current].dataset.name.toUpperCase();document.getElementById('progressCount').textContent=(current+1)+' OF '+steps.length;document.getElementById('bar').style.width=((current+1)/steps.length*100)+'%';document.getElementById('back').style.visibility=current?'visible':'hidden';document.getElementById('next').textContent=current===steps.length-1?'Submit My Annual Review ✓':'Continue →';Array.from(list.children).forEach((li,i)=>li.classList.toggle('current',i===current));updateConditionals();if(shouldScroll)scrollToQuestions();
+}
 function validate(){
   if(current===steps.length-1){
     const name=form.querySelector('[name="fullName"]');
@@ -113,7 +109,7 @@ function getSubmission(){
   return {type:'ANNUAL_REVIEW_SUBMIT', payload:{...data,submittedAt:new Date().toISOString(),formVersion:'v5-wix'}};
 }
 let submitting=false;
-document.getElementById('next').addEventListener('click',async()=>{if(!ready){showError('Questionnaire unavailable. Please reload or contact your loan officer.');return}if(!validate())return;if(current!==steps.length-1){current++;show();return}if(submitting)return;submitting=true;clearError();const btn=document.getElementById('next');btn.disabled=true;showError('Sending your review securely…');try{const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(getSubmission().payload)});const data=await res.json();if(!res.ok||!data.ok)throw Error(data.error||'Could not submit your review.');form.style.display='none';complete.style.display='block';document.getElementById('progressName').textContent='REVIEW SUBMITTED';document.getElementById('bar').style.width='100%';clearError();window.scrollTo(0,0)}catch(e){showError(e.message||'Unable to submit. Please contact your loan officer.')}finally{submitting=false;btn.disabled=false}});
+document.getElementById('next').addEventListener('click',async()=>{if(!ready){showError('Questionnaire unavailable. Please reload or contact your loan officer.');return}if(!validate())return;if(current!==steps.length-1){current++;show();return}if(submitting)return;submitting=true;clearError();const btn=document.getElementById('next');btn.disabled=true;showError('Sending your review securely…');try{const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(getSubmission().payload)});const data=await res.json();if(!res.ok||!data.ok)throw Error(data.error||'Could not submit your review.');form.style.display='none';complete.style.display='block';document.getElementById('progressName').textContent='REVIEW SUBMITTED';document.getElementById('bar').style.width='100%';clearError();scrollToQuestions()}catch(e){showError(e.message||'Unable to submit. Please contact your loan officer.')}finally{submitting=false;btn.disabled=false}});
 document.getElementById('back').addEventListener('click',()=>{if(current>0){current--;show()}});const restartButton=document.getElementById('restart');if(restartButton){restartButton.addEventListener('click',()=>{form.reset();current=0;form.style.display='block';complete.style.display='none';show()})}form.addEventListener('change',updateConditionals);
 form.addEventListener('submit',e=>e.preventDefault());show(false);
 })();
