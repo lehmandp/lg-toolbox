@@ -5,6 +5,7 @@ export type ProgressLoan={borrower:string;loanType:string;purpose:string;status:
 export type ReportProfile={full_name?:string;company?:string;nmls?:string;company_nmls?:string;phone?:string;email?:string;website?:string;license_state?:string;license_number?:string;tagline?:string;disclosure?:string;logo_url?:string;headshot_url?:string}
 type Props={loan:ProgressLoan;profile:ReportProfile|null;readOnly?:boolean;onSave:(message:string,generated:boolean)=>Promise<void>;onClose:()=>void}
 const fmt=(v:string)=>v?new Date(v+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}):'To be confirmed'
+const phoneFormat=(v?:string)=>{if(!v)return '';const digits=v.replace(/\D/g,'');const n=digits.length===11&&digits.startsWith('1')?digits.slice(1):digits;return n.length===10?'('+n.slice(0,3)+')'+n.slice(3,6)+'-'+n.slice(6):v}
 const stages=['Submitted','Approved','Clear to Close','Docs','Funded']
 const stageIndex:Record<string,number>={'Submitted':0,'Conditionally Approved':1,'Resubmitted':1,'Clear to Close':2,'Docs Out':3,'Docs Signed':3,'Funded':4}
 export default function LoanProgressReport({loan,profile,readOnly=false,onSave,onClose}:Props){
@@ -14,7 +15,8 @@ export default function LoanProgressReport({loan,profile,readOnly=false,onSave,o
  const current=stageIndex[loan.status]??0
  const prepared=new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})
  const disclosure=[profile?.nmls?'Individual NMLS #'+profile.nmls:'',profile?.company_nmls?'Company NMLS #'+profile.company_nmls:'',[profile?.license_state,profile?.license_number].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
- const text=['LOAN PROGRESS REPORT',loan.propertyAddress||'Subject property not yet entered','Prepared '+prepared,'Current status: '+loan.status,'Contingency removal: '+fmt(loan.contingencyRemoval),'Scheduled closing: '+fmt(loan.closing),'','Your Loan Update:',message,'','Thank you for the opportunity to work together on this transaction. Our team is available to assist throughout the process and help support a smooth closing.',profile?.full_name,profile?.company,profile?.phone,profile?.email,profile?.website,disclosure,profile?.disclosure,'Anticipated dates and loan status are subject to change.'].filter(v=>v!==undefined).join('\n')
+ const phone=phoneFormat(profile?.phone)
+ const text=['LOAN PROGRESS REPORT',loan.propertyAddress||'Subject property not yet entered','Prepared '+prepared,'Current status: '+loan.status,'Contingency removal: '+fmt(loan.contingencyRemoval),'Scheduled closing: '+fmt(loan.closing),'','Your Loan Update:',message,'','Thank you for the opportunity to work together on this transaction. Our team is available to assist throughout the process and help support a smooth closing.',profile?.full_name,profile?.company,phone,profile?.email,profile?.website,disclosure,profile?.disclosure,'Anticipated dates and loan status are subject to change.'].filter(v=>v!==undefined).join('\n')
  async function act(kind:'save'|'copy'|'print'){
   setBusy(true);setNotice('')
   try{
@@ -34,6 +36,7 @@ export default function LoanProgressReport({loan,profile,readOnly=false,onSave,o
     <div className="flex flex-wrap items-center gap-2">{!readOnly&&<button disabled={busy} onClick={()=>void act('save')} className="border border-[#a26028] bg-white px-3 py-2 text-xs text-[#a26028]">Save Update</button>}<button disabled={busy} onClick={()=>void act('copy')} className="border border-[#a26028] bg-white px-3 py-2 text-xs text-[#a26028]">Copy Email</button><button disabled={busy} onClick={()=>void act('print')} className="bg-[#a26028] px-3 py-2 text-xs text-white">Print / PDF</button><span role="status" className="text-xs text-[#74685b]">{notice}</span></div>
     <p className="text-[11px] text-[#81776b]">{loan.agentReportGeneratedAt?'Last prepared: '+new Date(loan.agentReportGeneratedAt).toLocaleString():'No previous report generation recorded.'} · Preparation does not indicate delivery.</p>
     {!loan.propertyAddress&&<p className="text-xs text-[#9c5c31]">Add a subject property address in Edit Loan for a complete report.</p>}
+    {profile&&!profile.email&&<p className="text-xs text-[#9c5c31]">Add an email address in Professional Settings to include it in the signature.</p>}
     {!profile&&<p className="text-xs text-[#9c5c31]">No professional profile is available for this team. Complete Professional Settings before sharing.</p>}
    </div>
    <section id="agent-progress-print" className="space-y-6 bg-white px-8 py-8 text-[#302c27] sm:px-10">
@@ -47,7 +50,7 @@ export default function LoanProgressReport({loan,profile,readOnly=false,onSave,o
     </div>
     <div><h3 className="text-lg font-semibold">Your Loan Update</h3><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{message||'No additional update.'}</p></div>
     <div className="border-t border-[#ded6cc] pt-4"><h3 className="text-lg font-semibold">We're here to help.</h3><p className="mt-2 text-sm leading-6 text-[#62594f]">Thank you for the opportunity to work together on this transaction. Our team is available to assist throughout the process and help support a smooth closing.</p></div>
-    <div className="flex items-center gap-5 bg-[#302c27] p-5 text-white">{profile?.headshot_url&&<img src={profile.headshot_url} alt="Loan officer" className="h-24 w-20 object-cover"/>}<div className="min-w-0"><p className="text-lg font-semibold">{profile?.full_name||'Your lending team'}</p><p className="text-sm text-[#d9c4af]">{profile?.company}</p><div className="mt-2 space-y-1 break-words text-xs">{[profile?.phone,profile?.email,profile?.website].filter(Boolean).map((v,i)=><p key={i}>{v}</p>)}</div></div></div>
+    <div className="flex items-center gap-5 bg-[#302c27] p-5 text-white">{profile?.headshot_url&&<img src={profile.headshot_url} alt="Loan officer" className="h-24 w-20 object-cover"/>}<div className="min-w-0"><p className="text-lg font-semibold">{profile?.full_name||'Your lending team'}</p><p className="text-sm text-[#d9c4af]">{profile?.company}</p><div className="mt-2 space-y-1 break-words text-xs">{[phone,profile?.email,profile?.website].filter(Boolean).map((v,i)=><p key={i}>{v}</p>)}</div></div></div>
     <p className="whitespace-pre-wrap text-[10px] leading-4 text-[#81776b]">{disclosure}{disclosure&&' · '}{profile?.disclosure}{profile?.disclosure&&'\n'}Anticipated dates and loan status are subject to change.</p>
    </section>
   </div>
