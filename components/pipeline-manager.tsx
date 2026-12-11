@@ -1,13 +1,13 @@
 'use client'
 
-import {useEffect,useMemo,useState} from 'react'
+import {Fragment,useEffect,useMemo,useState} from 'react'
 import Link from 'next/link'
 import {printReportElement} from '@/lib/print-report'
 import LoanProgressReport, {type ReportProfile} from '@/components/loan-progress-report'
 
 type Status='Submitted'|'Conditionally Approved'|'Resubmitted'|'Clear to Close'|'Docs Out'|'Docs Signed'|'Funded'
 type LogEntry={canDelete?:boolean;id:string;loanId:string;author:string;createdAt:string;content:string}
-type Loan={processorUserId?:string;loaUserId?:string;propertyAddress?:string;agentUpdate?:string;agentReportGeneratedAt?:string;appraisalNA?:boolean;titleNA?:boolean;insuranceNA?:boolean;termiteNA?:boolean;termiteRequested?:boolean;id:string;borrower:string;amount:number;purpose:'Purchase'|'Refi';loanType:string;processor:string;status:Status;locked:boolean;lockExp:string;submitted:string;approval:string;closing:string;notes:string;contingencyRemoval:string;appraisalOrdered:boolean;appraisalReceived:boolean;titleOrdered:boolean;titleReceived:boolean;termiteReportReceived:boolean;termiteCompletionReceived:boolean;hazardInsuranceOrdered:boolean;hazardInsuranceComplete:boolean;fundedDate:string;handoffComplete?:boolean;handoffAt?:string;handoffBy?:string;updatedAt?:string;updatedBy?:string}
+type Loan={workspaceId?:string;processorUserId?:string;loaUserId?:string;propertyAddress?:string;agentUpdate?:string;agentReportGeneratedAt?:string;appraisalNA?:boolean;titleNA?:boolean;insuranceNA?:boolean;termiteNA?:boolean;termiteRequested?:boolean;id:string;borrower:string;amount:number;purpose:'Purchase'|'Refi';loanType:string;processor:string;status:Status;locked:boolean;lockExp:string;submitted:string;approval:string;closing:string;notes:string;contingencyRemoval:string;appraisalOrdered:boolean;appraisalReceived:boolean;titleOrdered:boolean;titleReceived:boolean;termiteReportReceived:boolean;termiteCompletionReceived:boolean;hazardInsuranceOrdered:boolean;hazardInsuranceComplete:boolean;fundedDate:string;handoffComplete?:boolean;handoffAt?:string;handoffBy?:string;updatedAt?:string;updatedBy?:string}
 const statuses:Status[]=['Submitted','Conditionally Approved','Resubmitted','Clear to Close','Docs Out','Docs Signed','Funded']
 const closed=['Funded']
 const sortColumns=[['borrower','Borrower'],['amount','Loan Amount'],['program','Program / Purpose'],['processor','Processor'],['status','Status'],['contingencyRemoval','Contingency'],['lockExp','Lock Exp.'],['closing','Closing'],['updatedAt','Last Updated']] as const
@@ -33,6 +33,11 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  const [teamMembers,setTeamMembers]=useState<{id:string;name:string;role:string}[]>([])
  const [viewerId,setViewerId]=useState('')
  const [myLoans,setMyLoans]=useState(false)
+ const [allTeams,setAllTeams]=useState(false)
+ const [loadingTeams,setLoadingTeams]=useState(false)
+ const [noteLoanId,setNoteLoanId]=useState<string|null>(null)
+ const [noteNotice,setNoteNotice]=useState('')
+ const [teamContexts,setTeamContexts]=useState<Record<string,{role:string;profile:ReportProfile|null;members:{id:string;name:string;role:string}[]}>>({})
  const [profile,setProfile]=useState<ReportProfile|null>(null)
  const [databaseReady,setDatabaseReady]=useState(false)
  const [databaseMessage,setDatabaseMessage]=useState('Demo only — team database is not activated.')
@@ -52,7 +57,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  const [newLoanRoster,setNewLoanRoster]=useState<{id:string;name:string;role:string}[]|null>(null)
  const [rosterLoading,setRosterLoading]=useState(false)
  const [editorError,setEditorError]=useState('')
- const editorRoster=editing&&!editing.id&&newLoanRoster!==null?newLoanRoster:teamMembers
+ const editorRoster=editing?.id?(teamContexts[editing.workspaceId||workspaceId]?.members??teamMembers):newLoanRoster??teamMembers
  const writableTeams=workspaceChoices.filter(w=>w.role!=='viewer')
  const [meeting,setMeeting]=useState(false)
  const [printReport,setPrintReport]=useState(false)
@@ -69,7 +74,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  const [author,setAuthor]=useState('Signed-in user')
  useEffect(()=>{let active=true;fetch('/api/pipeline/identity',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(x=>{if(active&&x?.name)setAuthor(x.name)}).catch(()=>{});return()=>{active=false}},[])
  const toLoan=(raw:Record<string,unknown>):Loan=>({
- processorUserId:String(raw.processor_user_id??''),loaUserId:String(raw.loa_user_id??''),propertyAddress:String(raw.property_address??''),agentUpdate:String(raw.agent_update??''),agentReportGeneratedAt:String(raw.agent_report_generated_at??''),appraisalNA:!!raw.appraisal_na,titleNA:!!raw.title_na,insuranceNA:!!raw.insurance_na,termiteNA:!!raw.termite_na,termiteRequested:!!raw.termite_requested,
+ workspaceId:String(raw.workspace_id??''),processorUserId:String(raw.processor_user_id??''),loaUserId:String(raw.loa_user_id??''),propertyAddress:String(raw.property_address??''),agentUpdate:String(raw.agent_update??''),agentReportGeneratedAt:String(raw.agent_report_generated_at??''),appraisalNA:!!raw.appraisal_na,titleNA:!!raw.title_na,insuranceNA:!!raw.insurance_na,termiteNA:!!raw.termite_na,termiteRequested:!!raw.termite_requested,
  id:String(raw.id),borrower:String(raw.borrower??''),amount:Number(raw.amount??0),purpose:raw.purpose==='Refi'?'Refi':'Purchase',
  loanType:String(raw.loan_type??'VA'),processor:String(raw.processor??''),status:statuses.includes(raw.status as Status)?raw.status as Status:'Submitted',
  locked:!!raw.locked,lockExp:String(raw.lock_exp??''),submitted:String(raw.submitted??''),approval:String(raw.approval??''),
@@ -88,17 +93,41 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  termite_report_received:loan.termiteReportReceived,termite_completion_received:loan.termiteCompletionReceived,
  hazard_insurance_ordered:loan.hazardInsuranceOrdered,hazard_insurance_complete:loan.hazardInsuranceComplete
  })
+ const loanWorkspace=(loanId:string)=>data.find(l=>l.id===loanId)?.workspaceId||workspaceId
+ const canEditLoan=(loanId:string)=>databaseReady&&(teamContexts[loanWorkspace(loanId)]?.role??workspaceRole)!=='viewer'
+ const ownerName=(loan:Loan)=>teamContexts[loan.workspaceId||workspaceId]?.profile?.full_name||workspaceChoices.find(w=>w.id===(loan.workspaceId||workspaceId))?.name.replace(/ Team$/,'')||'Workspace owner'
+ const rosterFor=(loan:Loan)=>teamContexts[loan.workspaceId||workspaceId]?.members??teamMembers
  async function loadPipeline(targetId?:string){
+  setLoadingTeams(true)
   try {
+   if(targetId==='all'){
+    const results=await Promise.all(workspaceChoices.map(async w=>{
+     const res=await fetch('/api/pipeline?workspaceId='+encodeURIComponent(w.id),{cache:'no-store'})
+     const body=await res.json()
+     if(!res.ok||body.workspaceId!==w.id)throw Error(body.error||'Could not load authorized team.')
+     return body
+    }))
+    const contexts:Record<string,{role:string;profile:ReportProfile|null;members:{id:string;name:string;role:string}[]}>= {}
+    const loans:Loan[]=[],entries:LogEntry[]=[]
+    for(const body of results){
+     contexts[body.workspaceId]={role:body.role,profile:body.profile??null,members:body.teamMembers??[]}
+     const assigned=(body.loans??[]).map((l:Record<string,unknown>)=>toLoan(l)).filter((l:Loan)=>l.processorUserId===body.viewerId||l.loaUserId===body.viewerId)
+     const ids=new Set(assigned.map((l:Loan)=>l.id))
+     loans.push(...assigned)
+     entries.push(...(body.activity??[]).filter((e:Record<string,unknown>)=>ids.has(String(e.loan_id))).map((e:Record<string,unknown>)=>({canDelete:!!e.can_delete,id:String(e.id),loanId:String(e.loan_id),author:String(e.author_name??'Team Member'),createdAt:String(e.created_at),content:String(e.content)})))
+    }
+    setTeamContexts(contexts);setData(loans);setActivityLog(entries);setAllTeams(true);setDatabaseReady(true);setDatabaseMessage('All assigned loans across your authorized teams');return
+   }
    const response=await fetch('/api/pipeline'+(targetId?'?workspaceId='+encodeURIComponent(targetId):''),{cache:'no-store'})
    const body=await response.json()
    if(!response.ok){setDatabaseReady(false);setDatabaseMessage(body.error??'Pipeline database is not available.');setData([]);setActivityLog([]);return}
-   setDatabaseReady(true);setDatabaseMessage('Shared team database connected');setWorkspaceId(body.workspaceId);setWorkspaceRole(body.role)
+   setAllTeams(false);setTeamContexts({[body.workspaceId]:{role:body.role,profile:body.profile??null,members:body.teamMembers??[]}});setDatabaseReady(true);setDatabaseMessage('Shared team database connected');setWorkspaceId(body.workspaceId);setWorkspaceRole(body.role)
    setWorkspaceChoices(Array.isArray(body.workspaces)?body.workspaces:[]);setProfile(body.profile??null);setTeamMembers(Array.isArray(body.teamMembers)?body.teamMembers:[]);setViewerId(body.viewerId??'')
    setData((body.loans??[]).map((l:Record<string,unknown>)=>toLoan(l)))
    setActivityLog((body.activity??[]).map((e:Record<string,unknown>)=>({canDelete:!!e.can_delete,id:String(e.id),loanId:String(e.loan_id),author:String(e.author_name??'Team Member'),createdAt:String(e.created_at),content:String(e.content)})))
-  } catch {setDatabaseReady(false);setDatabaseMessage('Could not connect to team database. Please retry.');setData([]);setActivityLog([])}
+  } catch {setDatabaseReady(false);setDatabaseMessage('Could not connect to team database. Please retry.');setData([]);setActivityLog([])}finally{setLoadingTeams(false)}
  }
+ const refreshPipeline=()=>loadPipeline(allTeams?'all':workspaceId)
  useEffect(()=>{void loadPipeline(initialWorkspaceId)},[initialWorkspaceId])
  async function persist(action:Record<string,unknown>,targetWorkspace=workspaceId){
   const response=await fetch('/api/pipeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...action,workspaceId:targetWorkspace})})
@@ -107,20 +136,22 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  }
 
  async function post(loanId:string){
-  const content=(drafts[loanId]??'').trim();if(!content||saving||workspaceRole==='viewer'&&databaseReady)return
-  if(databaseReady){try{setSaving(true);await persist({action:'note',loanId,content});await loadPipeline(workspaceId);setDrafts(prev=>({...prev,[loanId]:''}))}catch(e){setDatabaseMessage(e instanceof Error?e.message:'Could not post note.')}finally{setSaving(false)}return}
-  const now=new Date().toISOString();setActivityLog(prev=>[{id:crypto.randomUUID(),loanId,content,author,createdAt:now},...prev]);setData(prev=>prev.map(l=>l.id===loanId?{...l,updatedAt:now,updatedBy:author}:l));setDrafts(prev=>({...prev,[loanId]:''}))
+  const content=(drafts[loanId]??'').trim();if(!content||saving||!canEditLoan(loanId))return
+  setSaving(true);setNoteNotice('Posting…')
+  try{await persist({action:'note',loanId,content},loanWorkspace(loanId));await refreshPipeline();setDrafts(prev=>({...prev,[loanId]:''}));setNoteLoanId(null);setNoteNotice('✓ Note posted')}
+  catch(e){setNoteNotice(e instanceof Error?e.message:'Could not post note.')}
+  finally{setSaving(false)}
  }
  async function deleteNote(entry:LogEntry){
   if(!databaseReady||saving||!entry.canDelete||!window.confirm('Delete this individual note?'))return
-  try{setSaving(true);await persist({action:'delete_note',noteId:entry.id,loanId:entry.loanId});await loadPipeline(workspaceId)}catch(e){window.alert(e instanceof Error?e.message:'Could not delete note.')}finally{setSaving(false)}
+  try{setSaving(true);await persist({action:'delete_note',noteId:entry.id,loanId:entry.loanId},loanWorkspace(entry.loanId));await refreshPipeline()}catch(e){window.alert(e instanceof Error?e.message:'Could not delete note.')}finally{setSaving(false)}
  }
  function renderLog(loanId:string){
   const entries=activityLog.filter(e=>e.loanId===loanId)
   return <div className="space-y-3"><h3 className="text-sm font-semibold">Activity Log</h3>
    <form onSubmit={event=>{event.preventDefault();void post(loanId)}} className="space-y-2">
-    <label className="block text-xs text-[#6f665d]">Add meeting or file review note<textarea rows={3} maxLength={4000} value={drafts[loanId]??''} onChange={event=>setDrafts(p=>({...p,[loanId]:event.target.value}))} placeholder="Enter your file update. The newest posted note appears on the printable pipeline report…" className={'mt-2 '+input}/></label>
-    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[11px] text-[#81776c]">Signed in as {author} · timestamp added automatically</span><button type="submit" disabled={saving||databaseReady&&workspaceRole==='viewer'||!(drafts[loanId]??'').trim()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">Post note</button></div>
+    <label className="block text-xs text-[#6f665d]">Add meeting or file review note<textarea rows={3} maxLength={4000} value={drafts[loanId]??''} onChange={event=>setDrafts(p=>({...p,[loanId]:event.target.value}))} placeholder="Enter your file update. The newest posted note appears in the daily email update…" className={'mt-2 '+input}/></label>
+    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[11px] text-[#81776c]">Signed in as {author} · timestamp added automatically</span><button type="submit" disabled={saving||!canEditLoan(loanId)||!(drafts[loanId]??'').trim()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">Post note</button></div>
    </form>
    <div className="divide-y divide-[#e8e0d7] border-t border-[#e8e0d7]">{entries.map(entry=><article key={entry.id} className="py-3"><div className="flex flex-wrap justify-between gap-2 text-[11px]"><strong className="text-[#5d4530]">{entry.author}</strong><time dateTime={entry.createdAt} className="text-[#81776c]">{new Date(entry.createdAt).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</time>{entry.canDelete&&<button type="button" disabled={saving} onClick={()=>void deleteNote(entry)} className="text-[#9a5036] underline">Delete note</button>}</div><p className="mt-2 whitespace-pre-wrap text-xs leading-5">{entry.content}</p></article>)}{!entries.length&&<p className="py-4 text-xs text-[#81776c]">No notes posted yet. Add an update before generating the report.</p>}</div>
   </div>
@@ -130,8 +161,8 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  const closingMonth=active.filter(l=>l.closing.startsWith(localMonth))
  const funded=data.filter(l=>l.status==='Funded')
  async function markHandoff(id:string,complete:boolean){
-  if(databaseReady){try{await persist({action:'handoff',loanId:id,complete});await loadPipeline(workspaceId)}catch(e){setDatabaseMessage(e instanceof Error?e.message:'Could not update handoff.')}return}
-  setData(prev=>prev.map(l=>l.id===id?{...l,handoffComplete:complete,handoffAt:complete?new Date().toISOString():'',handoffBy:complete?author:'',updatedAt:new Date().toISOString(),updatedBy:author}:l))
+  if(databaseReady&&canEditLoan(id)){try{await persist({action:'handoff',loanId:id,complete},loanWorkspace(id));await refreshPipeline()}catch(e){setDatabaseMessage(e instanceof Error?e.message:'Could not update handoff.')}return}
+  // No local-only handoff changes.
  }
  const deadlineBadge=(value:string,label:string)=>{
   if(!value)return <span className="text-[#82796f]">—</span>
@@ -141,7 +172,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  const lastUpdate=(loan:Loan)=>loan.updatedAt?new Date(loan.updatedAt).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Not yet updated'
  const reportLoans=[...active].sort((a,b)=>(a.closing||'9999').localeCompare(b.closing||'9999'))
  const trackingSummary=(loan:Loan)=>trackingRows.map(([label,requested,received,na])=>[label,loan[na]?'N/A':loan[received]?'Received':loan[requested]?'Requested':'Not Started'])
- const internalFields=(loan:Loan)=>[['Property',loan.propertyAddress||'Not entered'],['Loan Officer',profile?.full_name||workspaceChoices.find(w=>w.id===workspaceId)?.name||'Workspace owner'],['Processor',teamMembers.find(m=>m.id===loan.processorUserId)?.name||loan.processor||'Unassigned'],['LOA',teamMembers.find(m=>m.id===loan.loaUserId)?.name||(loan.loaUserId?'Former team member':'Unassigned')],['Submitted',date(loan.submitted)],['Conditional Approval',date(loan.approval)],['Funded',date(loan.fundedDate)],['Rate Status',loan.locked?'Locked':'Floating'],...trackingSummary(loan),['Termite Completion',loan.termiteNA?'N/A':loan.termiteCompletionReceived?'Received':'Not recorded'],['Last Updated',lastUpdate(loan)],['Post-Close Handoff',loan.handoffComplete?'Complete':'Pending'],['Handoff Date',loan.handoffAt?new Date(loan.handoffAt).toLocaleString():'—'],['Agent Report Prepared',loan.agentReportGeneratedAt?new Date(loan.agentReportGeneratedAt).toLocaleString():'—']]
+ const internalFields=(loan:Loan)=>[['Property',loan.propertyAddress||'Not entered'],['Loan Officer',ownerName(loan)],['Processor',rosterFor(loan).find(m=>m.id===loan.processorUserId)?.name||loan.processor||'Unassigned'],['LOA',rosterFor(loan).find(m=>m.id===loan.loaUserId)?.name||(loan.loaUserId?'Former team member':'Unassigned')],['Submitted',date(loan.submitted)],['Conditional Approval',date(loan.approval)],['Funded',date(loan.fundedDate)],['Rate Status',loan.locked?'Locked':'Floating'],...trackingSummary(loan),['Termite Completion',loan.termiteNA?'N/A':loan.termiteCompletionReceived?'Received':'Not recorded'],['Last Updated',lastUpdate(loan)],['Post-Close Handoff',loan.handoffComplete?'Complete':'Pending'],['Handoff Date',loan.handoffAt?new Date(loan.handoffAt).toLocaleString():'—'],['Agent Report Prepared',loan.agentReportGeneratedAt?new Date(loan.agentReportGeneratedAt).toLocaleString():'—']]
  const latestLog=(id:string)=>activityLog.filter(entry=>entry.loanId===id).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0]
  
  const calendarEvents=useMemo(()=>data.flatMap(loan=>([
@@ -167,7 +198,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
    ...reportLoans.flatMap(loan=>{
     const latest=latestLog(loan.id)
     return [
-     loan.borrower+' — '+loan.loanType+' '+loan.purpose+' | '+money(loan.amount),
+     loan.borrower+(allTeams?' ('+ownerName(loan)+')':'')+' — '+loan.loanType+' '+loan.purpose+' | '+money(loan.amount),
      loan.status+' | Close: '+shortDate(loan.closing)+(loan.purpose==='Purchase'?' | CR: '+shortDate(loan.contingencyRemoval):'')+' | '+(loan.locked?'Locked'+(loan.lockExp?' to '+shortDate(loan.lockExp):''):'Floating'),
      'Latest ('+(latest?new Date(latest.createdAt).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'—')+'): '+(latest?.content?.trim().replace(/\s+/g,' ')||'No posted update yet.'),
      ''
@@ -187,14 +218,14 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
   finally{setReportBusy(null)}
  }
  async function commitQuickEdit(){
-  if(!quickEdit||quickSaving||saving||!databaseReady||workspaceRole==='viewer')return
+  if(!quickEdit||quickSaving||saving||!canEditLoan(quickEdit.loanId))return
   const draft=quickEdit
   if(draft.field==='status'&&draft.value==='Funded'&&!window.confirm('Mark this loan Funded and move it to Funded & Archive?'))return
   setQuickSaving(true);setQuickNotice('Saving…')
   try{
    const patch:Record<string,unknown>={[draft.field]:draft.value||null}
    if(draft.field==='lock_exp')patch.locked=!!draft.value
-   const response=await fetch('/api/pipeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'quick_update',workspaceId,loanId:draft.loanId,patch})})
+   const response=await fetch('/api/pipeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'quick_update',workspaceId:loanWorkspace(draft.loanId),loanId:draft.loanId,patch})})
    const result=await response.json().catch(()=>({}))
    if(!response.ok||!result.loan)throw Error(result.error||'Unable to save change.')
    const updated=toLoan(result.loan)
@@ -203,7 +234,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
   finally{setQuickSaving(false)}
  }
  function quickCell(loan:Loan,field:'status'|'closing'|'contingency_removal'|'lock_exp',label:string,value:string,display:React.ReactNode){
-  if(!databaseReady||workspaceRole==='viewer')return display
+  if(!canEditLoan(loan.id))return display
   const isOpen=quickEdit?.loanId===loan.id&&quickEdit.field===field
   return <div className="relative" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
    <button type="button" aria-expanded={isOpen} title={'Quick edit '+label} aria-label={'Edit '+label+' for '+loan.borrower} disabled={quickSaving||saving} onClick={()=>{setQuickEdit({loanId:loan.id,field,value});setQuickNotice('')}} className="flex items-center gap-1 text-left hover:text-[#a26028] disabled:opacity-60">{display}<span className="text-[#a26028]" aria-hidden="true">✎</span></button>
@@ -237,11 +268,11 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
   finally{setRosterLoading(false)}
  }
  async function save(loan:Loan){
-  if(!databaseReady||workspaceRole==='viewer'||!loan.borrower.trim()||!Number.isFinite(loan.amount)||loan.amount<0||saving||rosterLoading)return
-  const target=loan.id?workspaceId:(newLoanTeamId||workspaceId)
+  if(!databaseReady||(loan.id?!canEditLoan(loan.id):!writableTeams.length)||!loan.borrower.trim()||!Number.isFinite(loan.amount)||loan.amount<0||saving||rosterLoading)return
+  const target=loan.id?loanWorkspace(loan.id):(newLoanTeamId||workspaceId)
   if(!loan.id&&!writableTeams.some(w=>w.id===target)){setEditorError('Select an authorized loan officer.');return}
   if(databaseReady){
-   try{setSaving(true);setEditorError('');await persist({action:'save',loanId:loan.id||undefined,loan:serialize(loan)},target);await loadPipeline(target);setEditing(null);setSelected(null)}
+   try{setSaving(true);setEditorError('');await persist({action:'save',loanId:loan.id||undefined,loan:serialize(loan)},target);await loadPipeline(allTeams?'all':target);setEditing(null);setSelected(null)}
    catch(e){setEditorError(e instanceof Error?e.message:'Could not save loan.')}finally{setSaving(false)}
    return
   }
@@ -250,9 +281,9 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  return <div className="mx-auto max-w-[1280px] px-5 py-8 text-[#292621] lg:px-9">
   <div className="flex flex-wrap items-end justify-between gap-4">
    <div><div className="text-[11px] font-medium uppercase tracking-[.16em] text-[#a26028]">Native Module</div><h1 className="mt-2 text-3xl font-semibold tracking-tight">Pipeline Manager</h1><p className="mt-2 text-sm text-[#746f68]">Your pipeline, milestones, and weekly team review in one place.</p></div>
-   <div className="flex flex-wrap gap-2"><button onClick={()=>{setReportCopied(false);setReportNotice('');setPrintReport(true)}} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">Pipeline Meeting Sheet</button><button onClick={()=>setMeeting(v=>!v)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">{meeting?'Exit Update':'Pipeline Update'}</button><button disabled={!databaseReady||saving||workspaceRole==='viewer'} onClick={()=>{setNewLoanTeamId(workspaceId);setNewLoanRoster(null);setEditorError('');setEditing({...blank})}} className="bg-[#a26028] px-4 py-2.5 text-xs font-semibold text-white">+ Add Loan</button></div>
+   <div className="flex flex-wrap gap-2"><button onClick={()=>{setReportCopied(false);setReportNotice('');setPrintReport(true)}} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">Pipeline Meeting Sheet</button><button onClick={()=>setMeeting(v=>!v)} className="border border-[#cfc6bb] bg-white px-4 py-2.5 text-xs font-medium">{meeting?'Exit Update':'Pipeline Update'}</button><button disabled={!databaseReady||saving||loadingTeams||!writableTeams.length} onClick={()=>{const target=writableTeams.find(w=>w.id===workspaceId)?.id||writableTeams[0]?.id||'';setNewLoanTeamId(target);setNewLoanRoster(teamContexts[target]?.members??null);setEditorError('');setEditing({...blank});if(!teamContexts[target]&&target!==workspaceId){setRosterLoading(true);fetch('/api/pipeline?workspaceId='+encodeURIComponent(target),{cache:'no-store'}).then(async r=>{const b=await r.json();if(!r.ok||b.workspaceId!==target||b.role==='viewer')throw Error(b.error||'Could not load team');setNewLoanRoster(b.teamMembers??[])}).catch(e=>setEditorError(e.message)).finally(()=>setRosterLoading(false))}}} className="bg-[#a26028] px-4 py-2.5 text-xs font-semibold text-white">+ Add Loan</button></div>
   </div>
-  {!initialWorkspaceId&&workspaceChoices.length>1&&<label className="mt-5 flex items-center gap-2 text-xs font-medium">Loan Officer <select value={workspaceId} disabled={quickSaving} onChange={e=>{setQuickEdit(null);setQuickNotice('');void loadPipeline(e.target.value)}} className="border border-[#ded6cc] bg-white px-3 py-2">{workspaceChoices.map(workspace=><option key={workspace.id} value={workspace.id}>{workspace.name} ({workspace.role})</option>)}</select></label>}
+  {!initialWorkspaceId&&workspaceChoices.length>1&&<label className="mt-5 flex items-center gap-2 text-xs font-medium">Loan Officer <select value={allTeams?'all':workspaceId} disabled={quickSaving||saving||loadingTeams} onChange={e=>{setQuickEdit(null);setQuickNotice('');setNoteLoanId(null);setNoteNotice('');void loadPipeline(e.target.value)}} className="border border-[#ded6cc] bg-white px-3 py-2">{workspaceChoices.some(w=>w.role!=='owner')&&<option value="all">All Loan Officers — My Assigned Loans</option>}{workspaceChoices.map(workspace=><option key={workspace.id} value={workspace.id}>{workspace.name} ({workspace.role})</option>)}</select></label>}
   {workspaceRole!=='owner'&&<label className="mt-4 flex items-center gap-2 text-xs"><input type="checkbox" checked={myLoans} onChange={e=>setMyLoans(e.target.checked)} className="accent-[#a26028]"/> Show only my assigned loans in list</label>}
   <div role="status" className="mt-6 border-l-[3px] border-[#a26028] bg-[#f1eae2] px-4 py-3 text-xs leading-5 text-[#675440]"><strong>{databaseReady?'Shared Pipeline Connected':'Pipeline Unavailable'}</strong> {databaseReady?'Changes are saved to your authorized workspace. ':databaseMessage+' Editing is disabled until the authorized workspace is available.'}</div>
   <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -265,21 +296,21 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
    <label className="flex items-center gap-2 px-2 text-xs text-[#726d67]"><input type="checkbox" checked={includeClosed} onChange={e=>setIncludeClosed(e.target.checked)} className="accent-[#a26028]"/> Show closed</label>
    <input aria-label="Search pipeline" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search pipeline…" className="ml-auto min-w-[180px] flex-1 max-w-[320px] border border-[#ded6cc] bg-white px-3 py-2 text-xs outline-none focus:border-[#a26028]"/>
   </div>
-  {quickNotice&&!quickEdit&&<p role="status" className="mt-2 text-xs text-[#74685b]">{quickNotice}</p>}
+  {loadingTeams&&<p role="status" className="mt-2 text-xs text-[#81776b]">Loading authorized pipelines…</p>}{noteNotice&&!noteLoanId&&<p role="status" className="mt-2 text-xs text-[#74685b]">{noteNotice}</p>}{quickNotice&&!quickEdit&&<p role="status" className="mt-2 text-xs text-[#74685b]">{quickNotice}</p>}
   <div className="mt-4 overflow-x-auto border border-[#e2dcd4] bg-white"><table className="w-full min-w-[850px] border-collapse">
    <thead className="bg-[#f3eee8] text-[10px] uppercase tracking-wide text-[#7d756c]"><tr>{sortColumns.map(([key,label])=><th key={key} aria-sort={sort.key===key?(sort.direction==='asc'?'ascending':'descending'):'none'} className="border-b border-[#e2dcd4] px-4 py-3 text-left font-semibold"><button type="button" onClick={()=>toggleSort(key)} className={'inline-flex items-center gap-1 whitespace-nowrap hover:text-[#a26028] '+(sort.key===key?'text-[#a26028]':'')} title={'Sort by '+label}>{label}<span aria-hidden="true" className={sort.key===key?'':'opacity-40'}>{sort.key===key?(sort.direction==='asc'?'↑':'↓'):'↕'}</span></button></th>)}</tr></thead>
-   <tbody>{shown.map(loan=><tr key={loan.id} tabIndex={0} aria-label={"Open loan for "+loan.borrower} onClick={()=>setSelected(loan)} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setSelected(loan)}}} className="cursor-pointer hover:bg-[#fbf8f5] focus-visible:outline-2 focus-visible:outline-[#a26028]">
-    <td className={td}><span className="font-semibold text-[#382d24]">{loan.borrower}</span></td>
+   <tbody>{shown.map(loan=><Fragment key={loan.id}><tr tabIndex={0} aria-label={"Open loan for "+loan.borrower} onClick={()=>setSelected(loan)} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setSelected(loan)}}} className="cursor-pointer hover:bg-[#fbf8f5] focus-visible:outline-2 focus-visible:outline-[#a26028]">
+    <td className={td}><span className="font-semibold text-[#382d24]">{loan.borrower}</span>{allTeams&&<p className="mt-1 text-[10px] text-[#81776b]">{ownerName(loan)}</p>}</td>
     <td className={td}><div className="font-semibold">{money(loan.amount)}</div></td>
     <td className={td}><div className="font-semibold">{loan.loanType}</div><div className="mt-1 text-[#857d75]">{loan.purpose}</div></td><td className={td}>{loan.processor||'Unassigned'}</td>
     <td className={td}>{quickCell(loan,'status','Status',loan.status,<span className={'inline-block px-2 py-1 text-[11px] '+(loan.status==='Clear to Close'?'bg-[#e6f1e9] text-[#306744]':loan.status==='Conditionally Approved'?'bg-[#f5eadb] text-[#91632d]':'bg-[#f1eee9] text-[#5f554a]')}>{loan.status}</span>)}</td>
-    <td className={td}>{quickCell(loan,'contingency_removal','Contingency Removal',loan.contingencyRemoval,deadlineBadge(loan.contingencyRemoval,'Contingency Removal'))}</td><td className={td}>{quickCell(loan,'lock_exp','Lock Expiration',loan.locked?loan.lockExp:'',loan.locked?deadlineBadge(loan.lockExp,'Rate lock expiration'):'Floating')}</td><td className={td}>{quickCell(loan,'closing','Closing Date',loan.closing,deadlineBadge(loan.closing,'Closing Date'))}</td><td className={td}><div className="group relative"><div>{lastUpdate(loan)}</div><button type="button" onClick={e=>{e.stopPropagation();setSelected(loan)}} className="mt-1 text-left text-[#a26028] underline decoration-dotted underline-offset-4" aria-label={"View latest note for "+loan.borrower}>▤ {latestLog(loan.id)?"Hover for latest note":"No posted note"}</button><div className="pointer-events-none absolute bottom-full right-0 z-20 mb-2 hidden w-72 whitespace-pre-wrap break-words border border-[#d8cec4] bg-white p-3 text-left text-xs shadow-lg group-hover:block group-focus-within:block" role="tooltip"><strong>{latestLog(loan.id)?.author||"File notes"}</strong><p className="mt-1 text-[#847a70]">{latestLog(loan.id)?new Date(latestLog(loan.id).createdAt).toLocaleString():""}</p><p className="mt-2">{latestLog(loan.id)?.content||loan.notes||"No note posted yet."}</p></div></div></td>
-   </tr>)}{shown.length===0&&<tr><td colSpan={9} className="px-5 py-12 text-center text-sm text-[#888078]">No loans match these filters.</td></tr>}</tbody>
+    <td className={td}>{quickCell(loan,'contingency_removal','Contingency Removal',loan.contingencyRemoval,deadlineBadge(loan.contingencyRemoval,'Contingency Removal'))}</td><td className={td}>{quickCell(loan,'lock_exp','Lock Expiration',loan.locked?loan.lockExp:'',loan.locked?deadlineBadge(loan.lockExp,'Rate lock expiration'):'Floating')}</td><td className={td}>{quickCell(loan,'closing','Closing Date',loan.closing,deadlineBadge(loan.closing,'Closing Date'))}</td><td className={td}><div className="group relative"><div>{lastUpdate(loan)}</div><button type="button" onClick={e=>{e.stopPropagation();setSelected(loan)}} className="mt-1 text-left text-[#a26028] underline decoration-dotted underline-offset-4" aria-label={"View latest note for "+loan.borrower}>▤ {latestLog(loan.id)?"Hover for latest note":"No posted note"}</button><div className="pointer-events-none absolute bottom-full right-0 z-20 mb-2 hidden w-72 whitespace-pre-wrap break-words border border-[#d8cec4] bg-white p-3 text-left text-xs shadow-lg group-hover:block group-focus-within:block" role="tooltip"><strong>{latestLog(loan.id)?.author||"File notes"}</strong><p className="mt-1 text-[#847a70]">{latestLog(loan.id)?new Date(latestLog(loan.id).createdAt).toLocaleString():""}</p><p className="mt-2">{latestLog(loan.id)?.content||loan.notes||"No note posted yet."}</p></div></div>{canEditLoan(loan.id)&&<button type="button" disabled={saving||loadingTeams} onClick={e=>{e.stopPropagation();setNoteLoanId(loan.id);setNoteNotice('')}} className="mt-2 text-xs font-semibold text-[#a26028] hover:underline">+ Note</button>}</td>
+   </tr>{noteLoanId===loan.id&&<tr><td colSpan={9} className="border-b border-[#e2dcd4] bg-[#faf8f5] px-4 py-3"><form onSubmit={e=>{e.preventDefault();void post(loan.id)}} className="space-y-2"><label className="block text-xs font-semibold">Update for {loan.borrower}<textarea autoFocus rows={3} maxLength={4000} value={drafts[loan.id]??''} onChange={e=>setDrafts(p=>({...p,[loan.id]:e.target.value}))} placeholder="Enter today's file update…" className={'mt-2 '+input}/></label><div className="flex items-center justify-end gap-2"><span role="status" className="mr-auto text-xs text-[#81776b]">{noteNotice}</span><button type="button" disabled={saving} onClick={()=>{setNoteLoanId(null);setNoteNotice('')}} className="border border-[#ddd5ca] px-3 py-2 text-xs">Cancel</button><button type="submit" disabled={saving||!drafts[loan.id]?.trim()} className="bg-[#a26028] px-4 py-2 text-xs text-white disabled:opacity-50">{saving?'Posting…':'Post Note'}</button></div></form></td></tr>}</Fragment>)}{shown.length===0&&<tr><td colSpan={9} className="px-5 py-12 text-center text-sm text-[#888078]">No loans match these filters.</td></tr>}</tbody>
   </table></div>
   </>}
   {view==='funded'&&<section className="mt-5 border border-[#e2dcd4] bg-white p-6">
    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Funded Handoff & Archive</h2><p className="mt-2 text-xs text-[#82796f]">Funded loans leave the active pipeline but remain available for historical production and LOA handoff.</p></div><button onClick={exportFunded} disabled={!funded.length} className="border border-[#a26028] px-4 py-2 text-xs font-semibold text-[#a26028] disabled:opacity-40">Export Funded CSV</button></div>
-   <div className="mt-5 overflow-x-auto"><table className="min-w-[700px] w-full text-left text-xs"><thead className="border-b border-[#e2dcd4] bg-[#f7f3ef]"><tr>{['Borrower','Loan Amount','Funded Date','Processor','Post-Close Handoff',''].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{funded.map(loan=><tr key={loan.id} className="border-b border-[#eee8e0]"><td className="px-3 py-4 font-semibold">{loan.borrower}</td><td className="px-3 py-4">{money(loan.amount)}</td><td className="px-3 py-4">{date(loan.fundedDate||loan.closing)}</td><td className="px-3 py-4">{loan.processor||'—'}</td><td className="px-3 py-4"><label className="flex items-center gap-2"><input type="checkbox" checked={!!loan.handoffComplete} onChange={e=>void markHandoff(loan.id,e.target.checked)} className="accent-[#a26028]"/>Handoff complete</label>{loan.handoffComplete&&<p className="mt-1 text-[10px] text-[#81776b]">{loan.handoffBy} · {loan.handoffAt?new Date(loan.handoffAt).toLocaleString('en-US'):''}</p>}</td><td className="px-3 py-4"><button onClick={()=>setSelected(loan)} className="text-[#a26028]">View</button></td></tr>)}{!funded.length&&<tr><td colSpan={6} className="px-3 py-8 text-center text-[#81776b]">No funded loans yet. Set a loan status to Funded to move it here.</td></tr>}</tbody></table></div>
+   <div className="mt-5 overflow-x-auto"><table className="min-w-[700px] w-full text-left text-xs"><thead className="border-b border-[#e2dcd4] bg-[#f7f3ef]"><tr>{['Borrower','Loan Amount','Funded Date','Processor','Post-Close Handoff',''].map(x=><th key={x} className="px-3 py-3">{x}</th>)}</tr></thead><tbody>{funded.map(loan=><tr key={loan.id} className="border-b border-[#eee8e0]"><td className="px-3 py-4 font-semibold">{loan.borrower}</td><td className="px-3 py-4">{money(loan.amount)}</td><td className="px-3 py-4">{date(loan.fundedDate||loan.closing)}</td><td className="px-3 py-4">{loan.processor||'—'}</td><td className="px-3 py-4"><label className="flex items-center gap-2"><input type="checkbox" checked={!!loan.handoffComplete} disabled={!canEditLoan(loan.id)} onChange={e=>void markHandoff(loan.id,e.target.checked)} className="accent-[#a26028]"/>Handoff complete</label>{loan.handoffComplete&&<p className="mt-1 text-[10px] text-[#81776b]">{loan.handoffBy} · {loan.handoffAt?new Date(loan.handoffAt).toLocaleString('en-US'):''}</p>}</td><td className="px-3 py-4"><button onClick={()=>setSelected(loan)} className="text-[#a26028]">View</button></td></tr>)}{!funded.length&&<tr><td colSpan={6} className="px-3 py-8 text-center text-[#81776b]">No funded loans yet. Set a loan status to Funded to move it here.</td></tr>}</tbody></table></div>
    <div className="mt-5 border-t border-[#e9e1d8] pt-4 text-xs text-[#81776b]"><strong>Production summary:</strong> {funded.length} funded loans · {money(funded.reduce((sum,l)=>sum+l.amount,0))} total volume · {funded.filter(l=>l.handoffComplete).length} handoffs complete.</div>
   </section>}
   {view==='calendar'&&<section className="mt-5 border border-[#e2dcd4] bg-white">
@@ -292,7 +323,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
    <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#a26028]">All Active Loans</p><h2 className="mt-1 text-lg font-semibold">Pipeline Update</h2><p className="mt-2 text-xs text-[#82796f]">Update every active loan here, or open an individual loan from the pipeline to add a single note. Both views use the same activity log.</p>
    <div className="mt-5 space-y-4">{active.map(loan=><div key={loan.id} className="border border-[#e6dfd7] p-4"><button onClick={()=>setSelected(loan)} className="text-sm font-semibold text-[#62452d]">{loan.borrower}</button><p className="mb-4 mt-1 text-[11px] text-[#82796f]">{loan.status} · Closing {date(loan.closing)}</p>{renderLog(loan.id)}</div>)}</div>
   </section>}
-  {selected&&<div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null)}}><div role="dialog" aria-modal="true" aria-label="Loan details" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto bg-white p-6 shadow-xl"><div className="flex justify-between gap-3"><div><p className="text-[11px] uppercase tracking-wide text-[#a26028]">Loan detail</p><h2 className="mt-2 text-xl font-semibold">{selected.borrower}</h2></div><button aria-label="Close details" onClick={()=>setSelected(null)} className="text-xl text-[#71695f]">×</button></div><div className="mt-5 grid gap-3 text-xs sm:grid-cols-2">{[['Subject Property',selected.propertyAddress||'Not entered'],['Amount',money(selected.amount)],['Type',selected.loanType+' · '+selected.purpose],['Loan Officer',profile?.full_name||workspaceChoices.find(w=>w.id===workspaceId)?.name||'Workspace owner'],['Processor',teamMembers.find(m=>m.id===selected.processorUserId)?.name||selected.processor||'Unassigned'],['LOA',teamMembers.find(m=>m.id===selected.loaUserId)?.name||(selected.loaUserId?'Former team member':'Unassigned')],['Status',selected.status],['Rate lock',selected.locked?'Locked':'Floating'],['Lock expiration',date(selected.lockExp)],['Submitted',date(selected.submitted)],['Conditional approval',date(selected.approval)],['Estimated close',date(selected.closing)],['Contingency removal',date(selected.contingencyRemoval)],['Funded date',date(selected.fundedDate)]].map(([label,value])=><div key={label} className="border-b border-[#e6e0d9] py-2"><div className="text-[#81786e]">{label}</div><div className="mt-1 font-medium">{value}</div></div>)}</div><div className="mt-5"><h3 className="mb-3 text-sm font-semibold">File Tracking</h3><FileTracking loan={selected}/><p className="mt-2 text-[11px] text-[#81776b]">Update tracking under Edit Loan and save.</p></div><div className="mt-6 border-t border-[#e6dfd7] pt-5">{renderLog(selected.id)}</div><div className="mt-5 border-t border-[#e8e1d9] pt-4"><p className="text-[11px] font-semibold text-[#81776c]">General File Notes</p><p className="mt-2 whitespace-pre-wrap text-xs">{selected.notes||'No general notes.'}</p></div><div className="mt-5 flex justify-end gap-2"><button onClick={()=>setSelected(null)} className="border border-[#d5cfc7] px-4 py-2 text-xs">Close</button><button onClick={()=>{setAgentReport(selected);setSelected(null)}} className="border border-[#a26028] px-4 py-2 text-xs font-semibold text-[#a26028]">Agent Progress Report</button><button onClick={()=>{setEditorError('');setEditing({...selected});setSelected(null)}} className="bg-[#a26028] px-4 py-2 text-xs text-white">Edit loan</button></div></div></div>}
+  {selected&&<div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null)}}><div role="dialog" aria-modal="true" aria-label="Loan details" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto bg-white p-6 shadow-xl"><div className="flex justify-between gap-3"><div><p className="text-[11px] uppercase tracking-wide text-[#a26028]">Loan detail</p><h2 className="mt-2 text-xl font-semibold">{selected.borrower}</h2></div><button aria-label="Close details" onClick={()=>setSelected(null)} className="text-xl text-[#71695f]">×</button></div><div className="mt-5 grid gap-3 text-xs sm:grid-cols-2">{[['Subject Property',selected.propertyAddress||'Not entered'],['Amount',money(selected.amount)],['Type',selected.loanType+' · '+selected.purpose],['Loan Officer',ownerName(selected)],['Processor',rosterFor(selected).find(m=>m.id===selected.processorUserId)?.name||selected.processor||'Unassigned'],['LOA',rosterFor(selected).find(m=>m.id===selected.loaUserId)?.name||(selected.loaUserId?'Former team member':'Unassigned')],['Status',selected.status],['Rate lock',selected.locked?'Locked':'Floating'],['Lock expiration',date(selected.lockExp)],['Submitted',date(selected.submitted)],['Conditional approval',date(selected.approval)],['Estimated close',date(selected.closing)],['Contingency removal',date(selected.contingencyRemoval)],['Funded date',date(selected.fundedDate)]].map(([label,value])=><div key={label} className="border-b border-[#e6e0d9] py-2"><div className="text-[#81786e]">{label}</div><div className="mt-1 font-medium">{value}</div></div>)}</div><div className="mt-5"><h3 className="mb-3 text-sm font-semibold">File Tracking</h3><FileTracking loan={selected}/><p className="mt-2 text-[11px] text-[#81776b]">Update tracking under Edit Loan and save.</p></div><div className="mt-6 border-t border-[#e6dfd7] pt-5">{renderLog(selected.id)}</div><div className="mt-5 border-t border-[#e8e1d9] pt-4"><p className="text-[11px] font-semibold text-[#81776c]">General File Notes</p><p className="mt-2 whitespace-pre-wrap text-xs">{selected.notes||'No general notes.'}</p></div><div className="mt-5 flex justify-end gap-2"><button onClick={()=>setSelected(null)} className="border border-[#d5cfc7] px-4 py-2 text-xs">Close</button><button onClick={()=>{setAgentReport(selected);setSelected(null)}} className="border border-[#a26028] px-4 py-2 text-xs font-semibold text-[#a26028]">Agent Progress Report</button><button disabled={!canEditLoan(selected.id)} onClick={()=>{setEditorError('');setEditing({...selected});setSelected(null)}} className="bg-[#a26028] px-4 py-2 text-xs text-white">Edit loan</button></div></div></div>}
   {editing&&<div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-3 sm:p-5" onMouseDown={e=>{if(e.target===e.currentTarget&&!rosterLoading&&!saving)setEditing(null)}}>
    <form onSubmit={e=>{e.preventDefault();void save(editing)}} role="dialog" aria-modal="true" aria-label={editing.id?'Edit loan':'Add loan'} className="flex max-h-[92vh] w-full max-w-[760px] flex-col overflow-hidden bg-[#fcfaf8] shadow-2xl">
      <div className="flex items-start justify-between gap-4 border-b border-[#e7e0d8] bg-white px-6 py-5">
@@ -303,7 +334,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
        <section className="border border-[#e8e1d9] bg-white p-5">
          <div className="mb-4"><p className="text-sm font-semibold">01 · Loan Information</p><p className="mt-1 text-[11px] text-[#857c72]">Basic file details and ownership</p></div>
          <div className="grid gap-4 sm:grid-cols-2">
-           <label className="text-xs font-medium">Loan Officer<select value={editing.id?workspaceId:newLoanTeamId||workspaceId} disabled={!!editing.id||rosterLoading||saving} onChange={e=>void changeNewLoanTeam(e.target.value)} className={'mt-1.5 disabled:bg-[#f7f3ef] '+input}>{(editing.id?workspaceChoices.filter(w=>w.id===workspaceId):writableTeams).map(w=><option key={w.id} value={w.id}>{w.name.replace(/ Team$/,'')}</option>)}</select>{rosterLoading&&<span className="mt-1 block text-[11px] text-[#81776b]">Loading team…</span>}{editing.id&&<span className="mt-1 block text-[11px] text-[#81776b]">Existing loan ownership is fixed.</span>}</label>
+           <label className="text-xs font-medium">Loan Officer<select value={editing.id?loanWorkspace(editing.id):newLoanTeamId||workspaceId} disabled={!!editing.id||rosterLoading||saving} onChange={e=>void changeNewLoanTeam(e.target.value)} className={'mt-1.5 disabled:bg-[#f7f3ef] '+input}>{(editing.id?workspaceChoices.filter(w=>w.id===loanWorkspace(editing.id)):writableTeams).map(w=><option key={w.id} value={w.id}>{w.name.replace(/ Team$/,'')}</option>)}</select>{rosterLoading&&<span className="mt-1 block text-[11px] text-[#81776b]">Loading team…</span>}{editing.id&&<span className="mt-1 block text-[11px] text-[#81776b]">Existing loan ownership is fixed.</span>}</label>
            <label className="text-xs font-medium">Borrower Name<input required maxLength={120} value={editing.borrower} onChange={e=>setEditing({...editing,borrower:e.target.value})} placeholder="Borrower name" className={'mt-1.5 '+input}/></label>
            <label className="text-xs font-medium">Subject Property Address<input maxLength={160} value={editing.propertyAddress??''} onChange={e=>setEditing({...editing,propertyAddress:e.target.value})} placeholder="123 Main Street" className={'mt-1.5 '+input}/></label><label className="text-xs font-medium">Loan Amount<input inputMode="numeric" value={money(editing.amount)} onChange={e=>{const digits=e.target.value.replace(/[^0-9]/g,'').slice(0,12);setEditing({...editing,amount:Number(digits)})}} className={'mt-1.5 '+input}/></label>
            <label className="text-xs font-medium">Purpose<select value={editing.purpose} onChange={e=>setEditing({...editing,purpose:e.target.value as Loan['purpose']})} className={'mt-1.5 '+input}><option>Purchase</option><option>Refi</option></select></label>
@@ -334,7 +365,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
      <div className="flex justify-end gap-3 border-t border-[#e7e0d8] bg-white px-6 py-4"><button type="button" disabled={rosterLoading||saving} onClick={()=>setEditing(null)} className="border border-[#d6cfc7] px-5 py-2.5 text-xs font-semibold">Cancel</button><button disabled={saving||rosterLoading} type="submit" className="bg-[#a26028] px-6 py-2.5 text-xs font-semibold text-white disabled:opacity-50">{saving?'Saving…':'Save Loan'}</button></div>
    </form>
   </div>}
-  {agentReport&&<LoanProgressReport loan={data.find(loan=>loan.id===agentReport.id)??agentReport} profile={profile} readOnly={!databaseReady||workspaceRole==='viewer'} onSave={async(content,generated)=>{await persist({action:'agent_report',loanId:agentReport.id,content,generated});await loadPipeline(workspaceId)}} onClose={()=>setAgentReport(null)}/>}
+  {agentReport&&<LoanProgressReport loan={data.find(loan=>loan.id===agentReport.id)??agentReport} profile={teamContexts[loanWorkspace(agentReport.id)]?.profile??null} readOnly={!canEditLoan(agentReport.id)} onSave={async(content,generated)=>{await persist({action:'agent_report',loanId:agentReport.id,content,generated},loanWorkspace(agentReport.id));await refreshPipeline()}} onClose={()=>setAgentReport(null)}/>}
   {printReport&&<div className="fixed inset-0 z-[80] overflow-auto bg-black/50 p-3 sm:p-6" onMouseDown={event=>{if(event.target===event.currentTarget)setPrintReport(false)}}>
    <div className="mx-auto max-w-[1150px] bg-white shadow-xl">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e7e0d8] px-6 py-4 print:hidden">
@@ -349,7 +380,7 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
        <div className="flex items-start justify-between gap-3 border-b border-[#d6cfc6] bg-[#f3eee8] px-3 py-2"><div><h2 className="text-sm font-semibold">{loan.borrower}</h2><p className="mt-1 text-[11px] text-[#62594f]">{loan.propertyAddress||'Property address not entered'}</p></div><div className="text-right"><p className="text-sm font-semibold">{money(loan.amount)} · {loan.loanType} {loan.purpose}</p><p className="mt-1 text-[11px] font-semibold text-[#79512e]">{loan.status}</p></div></div>
        <div className="px-3 py-2.5">
         <div className="grid grid-cols-3 gap-x-4 gap-y-1.5 text-[10px]">
-         {[['Loan Officer',profile?.full_name||workspaceChoices.find(w=>w.id===workspaceId)?.name||'Workspace owner'],['Processor',teamMembers.find(m=>m.id===loan.processorUserId)?.name||loan.processor||'Unassigned'],['LOA',teamMembers.find(m=>m.id===loan.loaUserId)?.name||(loan.loaUserId?'Former team member':'Unassigned')],['Submitted',date(loan.submitted)],['Conditional Approval',date(loan.approval)],['Contingency Removal',loan.purpose==='Refi'?'N/A':date(loan.contingencyRemoval)],['Rate Status',loan.locked?'Locked':'Floating'],['Lock Expiration',loan.locked?date(loan.lockExp):'—'],['Scheduled Closing',date(loan.closing)]].map(([label,value])=><div key={label} className="min-w-0 break-words"><span className="text-[#726a62]">{label}: </span><strong>{value}</strong></div>)}
+         {[['Loan Officer',ownerName(loan)],['Processor',rosterFor(loan).find(m=>m.id===loan.processorUserId)?.name||loan.processor||'Unassigned'],['LOA',rosterFor(loan).find(m=>m.id===loan.loaUserId)?.name||(loan.loaUserId?'Former team member':'Unassigned')],['Submitted',date(loan.submitted)],['Conditional Approval',date(loan.approval)],['Contingency Removal',loan.purpose==='Refi'?'N/A':date(loan.contingencyRemoval)],['Rate Status',loan.locked?'Locked':'Floating'],['Lock Expiration',loan.locked?date(loan.lockExp):'—'],['Scheduled Closing',date(loan.closing)]].map(([label,value])=><div key={label} className="min-w-0 break-words"><span className="text-[#726a62]">{label}: </span><strong>{value}</strong></div>)}
         </div>
         <div className="mt-2.5 grid grid-cols-4 gap-2 border-y border-[#ded6cc] py-2 text-[10px]">{trackingSummary(loan).map(([label,value])=><div key={label}><span className="text-[#726a62]">{label}: </span><strong>{value}</strong></div>)}</div>
         <div className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-[#726a62]">Meeting Notes / Action Items</div>
