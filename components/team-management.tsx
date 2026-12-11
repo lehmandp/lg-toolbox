@@ -71,7 +71,7 @@ export default function TeamManagement({embedded=false}:{embedded?:boolean}={}){
      </form>}
     {owned.length>0&&<div className="border border-[#e2ded8] bg-white p-6">
       <h2 className="text-lg font-semibold">Manage team access</h2>
-      <p className="mt-2 text-xs text-muted-foreground">New staff receive a streamlined workspace when they create an account using the invited email. Invitations are saved here; automated invitation emails are not yet connected.</p>
+      <p className="mt-2 text-xs text-muted-foreground">Invite staff using their work email, then share the sign-up link directly. Staff must register using the invited email address.</p>
       <div className="mt-6 space-y-4">
        <label className="block text-xs font-semibold">Workspace<select aria-label="Select owned team" className="mt-2 block w-full border border-[#ddd5cc] bg-white px-3 py-2 text-sm" value={activeWorkspace} onChange={e=>setActiveWorkspace(e.target.value)}>{owned.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
        {selected&&<form onSubmit={e=>{e.preventDefault();void act('invite',{workspaceId:selected.id,name:memberName,email,role,modules:permissions})}} className="space-y-4 border-t border-[#eee9e3] pt-5">
