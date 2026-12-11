@@ -10,9 +10,9 @@ import {marketplaceSection} from '@/lib/marketplace-kind'
 import MarketplaceWorkspace from '@/components/marketplace-workspace'
 
 type Tab = { id: string; name: string; href: string; kind: 'home' | 'module' | 'tool' | 'directory' }
-export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }) {
+export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, welcomeName='' }: { catalog: Tool[]; aiAllowed?:boolean; welcomeName?:string }) {
   const [active, setActive] = useState('home')
-  const [tabs, setTabs] = useState<Tab[]>([{ id: 'home', name: 'Toolbox AI', href: '/workspace', kind: 'home' }])
+  const [tabs, setTabs] = useState<Tab[]>([{ id: 'home', name: aiAllowed?'Toolbox AI':'Home', href: '/workspace', kind: 'home' }])
   const [hydrated, setHydrated] = useState(false)
   const [prompt,setPrompt]=useState('')
   const [initialChatRequest,setInitialChatRequest]=useState<{key:number;prompt:string}|undefined>()
@@ -35,6 +35,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
   useEffect(() => { if (!hydrated || favoriteIds===null) return; try { window.localStorage.setItem('lg-workspace-preview-favorites', JSON.stringify(favoriteIds)) } catch { /* Optional. */ } }, [favoriteIds, hydrated])
 
   const open = (name: string, href: string, kind: Tab['kind'] = 'module') => {
+    if(!aiAllowed&&href.startsWith('/toolbox-ai'))return
     // A single tab per destination. All native content stays mounted when inactive.
     setTabs(old => old.some(t => t.id === href) ? old : [...old, { id: href, name, href, kind }])
     setActive(href)
@@ -116,6 +117,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
     if (active === id) setActive('home')
   }
   function beginChat(text?:string){
+    if(!aiAllowed)return
     const content=(text??prompt).trim()
     if(!content){open('AI Chat','/toolbox-ai','module');return}
     setInitialChatRequest({key:Date.now(),prompt:content})
@@ -125,7 +127,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
   return <div className="flex min-h-[calc(100vh-73px)] bg-[#faf9f7] text-foreground">
     <aside className="hidden w-[232px] shrink-0 flex-col border-r border-[#e2ded8] bg-[#f2eee9] px-4 py-7 md:flex">
       <div className="px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Workspace</div>
-      <button onClick={() => open('AI Chat','/toolbox-ai','module')} className={'mt-3 w-full px-3 py-2.5 text-left text-[13px] '+(active==='home'?'bg-white font-semibold text-primary':'text-[#4f4b47] hover:bg-white/70')}>Toolbox AI</button>
+      {aiAllowed&&<button onClick={() => open('AI Chat','/toolbox-ai','module')} className={'mt-3 w-full px-3 py-2.5 text-left text-[13px] '+(active==='home'?'bg-white font-semibold text-primary':'text-[#4f4b47] hover:bg-white/70')}>Toolbox AI</button>}
       <button onClick={() => open("Tasks", "/tasks", "module")} className={"mt-1 w-full px-3 py-2.5 text-left text-[13px] "+(active==="/tasks"?"bg-white font-semibold text-primary":"text-[#4f4b47] hover:bg-white/70")}>Tasks</button>
       <div className="mt-8 px-3 text-[10px] font-medium uppercase tracking-[.16em] text-[#8d8177]">Native apps</div>
       <div className="mt-3 space-y-0.5">{moduleLinks.map(m => <button key={m.href} onClick={() => openNative(m.name,m.href,'module')} className={'w-full px-3 py-2.5 text-left text-[12px] '+(active===m.href?'bg-white font-semibold text-primary':'text-[#4f4b47] hover:bg-white/70')}>{m.name}</button>)}</div>
@@ -149,7 +151,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
         {moduleLinks.map(m=><button key={m.href} onClick={()=>openNative(m.name,m.href,'module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">{m.name}</button>)}
       </div>
       <div style={{display:active==='home'?'block':'none'}}>
-        <main className="mx-auto flex max-w-[1000px] flex-col px-6 py-16 lg:px-12 lg:py-24">
+        {aiAllowed?<main className="mx-auto flex max-w-[1000px] flex-col px-6 py-16 lg:px-12 lg:py-24">
           <div className="text-[11px] font-medium uppercase tracking-[.16em] text-primary">Toolbox AI</div>
           <h1 className="mt-5 text-[34px] font-medium tracking-[-1.2px] md:text-[43px]">What are we working on today?</h1>
           <p className="mt-3 max-w-[570px] text-[13px] leading-6 text-muted-foreground">Your Chief of Staff for planning, prospecting, production, and everything in between.</p>
@@ -166,7 +168,7 @@ export default function ToolboxWorkspacePreview({ catalog }: { catalog: Tool[] }
             </div>
           </form>
           <button onClick={()=>beginChat()} className="mt-5 self-start text-xs text-primary underline">View previous chats</button>
-        </main>
+        </main>: <main className="mx-auto flex max-w-[1000px] flex-col px-6 py-16 lg:px-12 lg:py-24"><div className="text-[11px] font-medium uppercase tracking-[.16em] text-primary">LG Loan Toolbox</div><h1 className="mt-5 text-[34px] font-medium tracking-tight md:text-[43px]">Welcome{welcomeName?", "+welcomeName:""}.</h1><p className="mt-3 max-w-[570px] text-[13px] leading-6 text-muted-foreground">Your apps, tasks and tools are ready when you are.</p></main>}
       </div>
       {tabs.filter(t => t.id !== 'home').map(tab => <div key={tab.id} style={{display:active===tab.id?'block':'none'}} className="min-w-0">
         {tab.href === '/marketplace' ? <MarketplaceWorkspace onLibraryChange={tools=>{const activeIds=new Set(tools.filter(t=>t.inLibrary).map(t=>t.tool_url));setInstalledTools(tools.filter(t=>t.inLibrary));setTabs(old=>old.filter(t=>t.id==='home'||t.href==='/marketplace'||t.href==='/tasks'||t.href==='/toolbox-ai'||!installedTools.some(inst=>inst.tool_url===t.href)||activeIds.has(t.href)));if(installedTools.some(t=>t.tool_url===active&&!activeIds.has(active)))setActive('/marketplace')}} onOpenNative={openNative} /> : tab.href === '/toolbox-ai' ? <AIWorkspace embedded initialRequest={initialChatRequest}/> : tab.href === '/tasks' ? <TasksModule /> : tab.kind === 'directory' ? <main className="mx-auto max-w-4xl px-6 py-10">
