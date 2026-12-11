@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import HtmlToolManager from '@/components/html-tool-manager'
 import ToolModal from '@/components/tool-modal'
 import { isPaidTool, type Tool } from '@/lib/types'
 import {marketplaceSection,sectionName,isCoreModule} from '@/lib/marketplace-kind'
@@ -9,6 +10,7 @@ import {marketplaceSection,sectionName,isCoreModule} from '@/lib/marketplace-kin
 export default function AdminCatalog({ tools }: { tools: Tool[] }) {
   const router = useRouter()
   const [creating, setCreating] = useState(false)
+  const [htmlManager,setHtmlManager]=useState<{id?:string}|null>(null)
   const [editing, setEditing] = useState<Tool | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -55,7 +57,7 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
             <p className="mb-6 text-sm text-muted-foreground">
               Choose a Marketplace section for every product. Starter apps are installed automatically for Loan Officers, but can be uninstalled and reinstalled.
             </p>
-            <button onClick={()=>setCreating(true)} className="btn-primary w-full">+ Add Product</button>
+            <button onClick={()=>setHtmlManager({})} className="btn-primary w-full">+ Add HTML Tool</button><button onClick={()=>setCreating(true)} className="btn-secondary mt-3 w-full">+ Add Product / Link</button>
           </div>
         </div>
 
@@ -83,7 +85,7 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
                 <div key={tool.id} className="grid grid-cols-[1.4fr_.7fr_.8fr_.7fr_70px] items-center gap-3 border-b border-border px-5 py-4 last:border-b-0">
                   <div className="min-w-0">
                     <strong className="block truncate text-[13px]">{tool.name}</strong>
-                    <span className="text-[11px] text-muted-foreground">{isCoreModule(tool)?'Starter app · Default installation':tool.category??'Uncategorised'}</span>
+                    <span className="text-[11px] text-muted-foreground">{isCoreModule(tool)?'Starter app · Default installation':tool.tool_url?.startsWith('/html-tool/')?'HTML Tool · '+(tool.category??'Other'):tool.category??'Uncategorised'}</span>
                   </div>
 
                   <span className={
@@ -105,10 +107,10 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
                   </span>
 
                   <div className="flex flex-col items-start gap-2">
-                    <button onClick={()=>setEditing(tool)} className="border-b border-primary pb-px text-[11px] font-semibold text-primary">Edit</button>
-                    <button onClick={()=>remove(tool)} disabled={busyId===tool.id} className="text-[10px] text-muted-foreground hover:text-primary">
+                    <button onClick={()=>tool.tool_url?.startsWith('/html-tool/')?setHtmlManager({id:tool.id}):setEditing(tool)} className="border-b border-primary pb-px text-[11px] font-semibold text-primary">Edit</button>
+                    {!tool.tool_url?.startsWith('/html-tool/')&&<button onClick={()=>remove(tool)} disabled={busyId===tool.id} className="text-[10px] text-muted-foreground hover:text-primary">
                       {busyId===tool.id ? 'Deleting…' : 'Delete'}
-                    </button>
+                    </button>}
                   </div>
                 </div>
               ))
@@ -124,6 +126,7 @@ export default function AdminCatalog({ tools }: { tools: Tool[] }) {
         </div>
       </section>
 
+      {htmlManager&&<HtmlToolManager tools={tools} initialId={htmlManager.id} onClose={()=>setHtmlManager(null)}/>}
       {creating && <ToolModal onClose={()=>setCreating(false)} />}
       {editing && <ToolModal tool={editing} onClose={()=>setEditing(null)} />}
     </>
