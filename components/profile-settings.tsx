@@ -12,7 +12,7 @@ export default function ProfileSettings(){
  function field(k:keyof Profile,label:string,placeholder=''){return <label className="block text-xs font-medium">{label}<input className="mt-2 w-full border border-border-input bg-white p-3 text-sm" placeholder={placeholder} value={profile[k]} onChange={e=>setProfile(p=>({...p,[k]:e.target.value}))}/></label>}
  async function saveProfile(){
   setBusy(true);setMessage('')
-  try{const r=await fetch('/api/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(profile)});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not save');setMessage('Profile saved.')}catch(e){setMessage(e instanceof Error?e.message:'Could not save')}finally{setBusy(false)}
+  try{const r=await fetch('/api/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(profile)});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not save');setMessage('Profile saved.');window.dispatchEvent(new Event('toolbox-profile-updated'))}catch(e){setMessage(e instanceof Error?e.message:'Could not save')}finally{setBusy(false)}
  }
  async function upload(kind:'logo'|'headshot',file:File|undefined){
   if(!file)return
@@ -27,7 +27,7 @@ export default function ProfileSettings(){
    const data=await response.json()
    if(!response.ok)throw Error(data.error||'Image upload failed')
    setProfile(p=>({...p,[kind==='logo'?'logo_url':'headshot_url']:data.url}))
-   setMessage((kind==='logo'?'Logo':'Headshot')+' uploaded and saved.')
+   setMessage((kind==='logo'?'Logo':'Headshot')+' uploaded and saved.');window.dispatchEvent(new Event('toolbox-profile-updated'))
   }catch(error){setMessage(error instanceof Error?error.message:'Upload failed')}
   finally{setUploading(null)}
  }
@@ -72,11 +72,10 @@ export default function ProfileSettings(){
      <option value="none">No images</option>
     </select>
    </label>
-   <p className="mt-3 text-xs text-muted-foreground">Individual tools can override the default. Images and disclosures are not inserted into existing exports automatically until those tools adopt the shared profile.</p>
+   <p className="mt-3 text-xs text-muted-foreground">Applies to supported reports and forms. Check branding and disclosures before sharing.</p>
    <button className="btn-primary mt-6" onClick={saveProfile} disabled={busy}>Save professional settings</button>
   </section>
   <AIConnectionSettings/>
-  <section className="border border-border bg-white p-6"><div className="eyebrow mb-2">NATIVE APP ACCESS</div><h2 className="mb-3">Connections & permissions</h2><p className="mb-5 text-xs text-muted-foreground">Originator Engine, Realtor Relationships, and Loan Pilot will each have separate read/write approval controls. These connections are not active in this beta foundation.</p>{['Originator Engine','Realtor Relationships','Loan Pilot'].map(t=><div key={t} className="flex justify-between border-t border-border py-4"><span className="text-sm">{t}</span><span className="text-xs text-muted-foreground">Coming next</span></div>)}</section>
   {message&&<p role="status" className="text-sm text-primary">{message}</p>}
  </div>
 }

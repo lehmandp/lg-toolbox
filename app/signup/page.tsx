@@ -10,7 +10,8 @@ import { createClient } from '@/lib/supabase/client'
 function SignupForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const next = searchParams.get('next') ?? '/library'
+  const requestedNext = searchParams.get('next') ?? '/workspace'
+  const next = requestedNext.startsWith('/') && !requestedNext.startsWith('//') && !requestedNext.startsWith('/\\') ? requestedNext : '/workspace'
 
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
@@ -94,7 +95,7 @@ export default function SignupPage() {
         <div className="eyebrow mb-6">GET STARTED</div>
         <h1 className="mb-4">Create your account</h1>
         <p className="mb-10 text-sm text-muted-foreground">
-          Free forever. No credit card required. Save the tools you use and build your personal LG Loan Toolbox.
+          Create one account for LG Loan Toolbox. If a Loan Officer has invited you, your assigned teams and applications appear automatically after you verify your email.
         </p>
         <Suspense fallback={null}><SignupForm /></Suspense>
       </div>

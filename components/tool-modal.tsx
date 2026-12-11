@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import type { Tool, ToolType } from '@/lib/types'
+import type { Tool } from '@/lib/types'
+import {marketplaceSection,isCoreModule,type MarketplaceSection} from '@/lib/marketplace-kind'
 
 const CATEGORIES = [
   'Calculator',
@@ -26,9 +27,9 @@ export default function ToolModal({ tool, onClose }: Props) {
 
   const [name, setName] = useState(tool?.name ?? '')
   const [description, setDescription] = useState(tool?.description ?? '')
-  const [category, setCategory] = useState(tool?.category ?? 'Calculator')
+  const [section,setSection]=useState<MarketplaceSection>(tool?marketplaceSection(tool):'tools')
+  const [category, setCategory] = useState(tool?.category&&tool.category!=='Native Module'&&tool.category!=='External App'?tool.category:'Calculator')
   const [paid, setPaid] = useState(Number(tool?.monthly_price ?? 0) > 0)
-  const [toolType, setToolType] = useState<ToolType>(tool?.tool_type ?? 'native')
   const [displayOrder, setDisplayOrder] = useState(String(tool?.display_order ?? 100))
   const [toolUrl, setToolUrl] = useState(tool?.tool_url ?? '')
   const [repositoryUrl, setRepositoryUrl] = useState(tool?.repository_url ?? '')
@@ -61,6 +62,8 @@ export default function ToolModal({ tool, onClose }: Props) {
       return
     }
 
+    if(section==='external'&&toolUrl.trim()&&!/^https:\/\//i.test(toolUrl.trim())){setError('External apps require an HTTPS destination.');return}
+    if(section==='modules'&&toolUrl.trim()&&!(/^(\/|https:\/\/)/i.test(toolUrl.trim()))){setError('Native app route must be internal or HTTPS.');return}
     setBusy(true)
     try {
       const res = await fetch(editing ? `/api/tools/${tool!.id}` : '/api/tools', {
@@ -69,10 +72,10 @@ export default function ToolModal({ tool, onClose }: Props) {
         body: JSON.stringify({
           name,
           description: description || null,
-          category: category || null,
+          category: section==='modules'?'Native Module':section==='external'?'External App':category,
           // Existing schema field retained as a Free/Paid flag: 0 = Free, >0 = Paid.
           monthly_price: paid ? Math.max(Number(tool?.monthly_price ?? 0), 1) : 0,
-          tool_type: toolType,
+          tool_type: section==='external'?'external':'native',
           display_order: order,
           tool_url: toolUrl || null,
           repository_url: repositoryUrl || null,
@@ -105,12 +108,12 @@ export default function ToolModal({ tool, onClose }: Props) {
       <div className="modal-panel">
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <div className="eyebrow mb-2">{editing ? 'EDIT TOOL' : 'ADD TOOL'}</div>
+            <div className="eyebrow mb-2">{editing ? 'EDIT PRODUCT' : 'ADD PRODUCT'}</div>
             <h2 id="tool-modal-title" className="modal-title">
               {editing ? tool?.name : 'New marketplace item'}
             </h2>
             <p className="modal-subtitle">
-              Access and hosting are independent: a tool can be Free or Paid, and Native or External.
+              Set the Marketplace section so products appear in the correct location.
             </p>
           </div>
           <button type="button" onClick={onClose} className="modal-close" aria-label="Close">×</button>
@@ -118,7 +121,7 @@ export default function ToolModal({ tool, onClose }: Props) {
 
         <form onSubmit={handleSubmit}>
           <div className="mb-[18px]">
-            <label htmlFor="name" className="field-label">Tool name</label>
+            <label htmlFor="name" className="field-label">Product name</label>
             <input id="name" required autoFocus value={name} onChange={(e) => setName(e.target.value)} className="field-input" placeholder="VA Payment Calculator" />
           </div>
 
@@ -127,43 +130,35 @@ export default function ToolModal({ tool, onClose }: Props) {
             <textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} className="field-input" placeholder="What does this help a loan originator do?" />
           </div>
 
+          <div className="mb-[18px]">
+            <label htmlFor="section" className="field-label">Marketplace section</label>
+            <select id="section" className="field-input" value={section} disabled={!!tool&&isCoreModule(tool)} onChange={e=>setSection(e.target.value as MarketplaceSection)}>
+              <option value="modules">Native Apps — optional or starter applications</option>
+              <option value="tools">Tools — calculators, flyers and utilities</option>
+              <option value="external">External Apps — links to other software</option>
+            </select>
+            <p className="field-help">This controls the product's Marketplace area and left sidebar. Starter apps are installed by default, but Loan Officers can uninstall and reinstall them.</p>
+          </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="mb-[18px]">
-              <label htmlFor="category" className="field-label">Category</label>
-              <select id="category" value={category} onChange={(e)=>setCategory(e.target.value)} className="field-input">
-                {CATEGORIES.map((c)=><option key={c} value={c}>{c}</option>)}
+            {section==='tools'&&<div className="mb-[18px]">
+              <label htmlFor="category" className="field-label">Tool category</label>
+              <select id="category" value={category} onChange={e=>setCategory(e.target.value)} className="field-input">
+                {CATEGORIES.map(c=><option key={c} value={c}>{c}</option>)}
               </select>
-            </div>
-
+            </div>}
             <div className="mb-[18px]">
               <label htmlFor="access" className="field-label">Access</label>
-              <select id="access" value={paid ? 'paid' : 'free'} onChange={(e)=>setPaid(e.target.value === 'paid')} className="field-input">
-                <option value="free">Free</option>
-                <option value="paid">Paid</option>
-              </select>
-              <p className="field-help">Paid products handle their own pricing and checkout.</p>
+              <select id="access" value={paid?'paid':'free'} onChange={e=>setPaid(e.target.value==='paid')} className="field-input"><option value="free">Free</option><option value="paid">Paid</option></select>
+              <p className="field-help">Paid items manage pricing and checkout independently.</p>
             </div>
           </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="mb-[18px]">
-              <label htmlFor="toolType" className="field-label">Tool type</label>
-              <select id="toolType" value={toolType} onChange={(e)=>setToolType(e.target.value as ToolType)} className="field-input">
-                <option value="native">Native LG Toolbox Tool</option>
-                <option value="external">External Tool / Product</option>
-              </select>
-              <p className="field-help">External tools may be free or paid.</p>
-            </div>
-
-            <div className="mb-[18px]">
-              <label htmlFor="displayOrder" className="field-label">Display order</label>
-              <input id="displayOrder" type="number" value={displayOrder} onChange={(e)=>setDisplayOrder(e.target.value)} className="field-input" />
-            </div>
+          <div className="mb-[18px]">
+            <label htmlFor="displayOrder" className="field-label">Display order</label>
+            <input id="displayOrder" type="number" value={displayOrder} onChange={e=>setDisplayOrder(e.target.value)} className="field-input"/>
           </div>
-
           <div className="mb-[18px]">
             <label htmlFor="toolUrl" className="field-label">Destination route / URL</label>
-            <input id="toolUrl" value={toolUrl} onChange={(e)=>setToolUrl(e.target.value)} className="field-input" placeholder={toolType === 'native' ? '/originator-engine' : 'https://example.com/tool'} />
+            <input id="toolUrl" value={toolUrl} onChange={(e)=>setToolUrl(e.target.value)} className="field-input" placeholder={section==='external'?'https://example.com':section==='modules'?'/your-module':'/your-tool'} />
           </div>
 
           <div className="mb-[18px]">
@@ -177,14 +172,14 @@ export default function ToolModal({ tool, onClose }: Props) {
           </div>
 
           <div className="mb-6 flex items-center justify-between border border-border px-3 py-3">
-            <span className="text-xs font-medium">Featured Tool</span>
+            <span className="text-xs font-medium">Featured Product</span>
             <button type="button" role="switch" aria-checked={featured} onClick={()=>setFeatured((v)=>!v)} className="toggle-track" data-on={featured}><span className="toggle-knob" /></button>
           </div>
 
           {error && <p className="mb-4 border border-primary px-4 py-3 text-sm text-primary" role="alert">{error}</p>}
 
           <div className="flex gap-3">
-            <button type="submit" disabled={busy} className="btn-primary flex-1">{busy ? 'Saving…' : 'Save Tool'}</button>
+            <button type="submit" disabled={busy} className="btn-primary flex-1">{busy ? 'Saving…' : 'Save Product'}</button>
             <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
           </div>
         </form>

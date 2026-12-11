@@ -6,6 +6,8 @@ type Context='Originator Engine'|'Realtor Partner Engine'
 export default function EngineAIWidget({context}:{context:Context}){
  const mode='Auto'
  const bottomRef=useRef<HTMLDivElement|null>(null)
+ const [allowed,setAllowed]=useState(false)
+ useEffect(()=>{let active=true;fetch('/api/ai/settings',{cache:'no-store'}).then(r=>{if(active)setAllowed(r.ok)}).catch(()=>{});return()=>{active=false}},[])
  const [open,setOpen]=useState(false)
  const [connected,setConnected]=useState<boolean|null>(null)
  const [chatId,setChatId]=useState<string|null>(null)
@@ -48,6 +50,7 @@ export default function EngineAIWidget({context}:{context:Context}){
    setMessages([...next,{role:'assistant',content:data.reply}])
   }catch(e){setError(e instanceof Error?e.message:'AI unavailable')}finally{setBusy(false)}
  }
+ if(!allowed)return null
  return <>
   <button type="button" aria-label={open?'Close Toolbox AI':'Open Toolbox AI'} aria-expanded={open} onClick={()=>setOpen(v=>!v)}
    className="fixed bottom-5 right-5 z-40 border border-[#a26028] bg-[#292929] px-4 py-3 text-sm font-medium text-white shadow-lg hover:bg-[#a26028]">
