@@ -159,26 +159,21 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
  async function copyReport(){
   if(reportBusy)return
   setReportBusy('copy');setReportCopied(false);setReportNotice('Copying…')
+  const shortDate=(value:string)=>value?new Date(value+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}):'TBD'
   const lines=[
-   'PIPELINE REPORT — INTERNAL / CONFIDENTIAL',
-   'Prepared: '+new Date().toLocaleString('en-US'),
-   'Active Loans: '+active.length+' | Pipeline Volume: '+money(active.reduce((sum,loan)=>sum+loan.amount,0)),
+   'DAILY PIPELINE UPDATE — '+new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}),
+   'Active: '+reportLoans.length+' loans | '+money(reportLoans.reduce((sum,loan)=>sum+loan.amount,0))+' | Closing this month: '+closingMonth.length,
    '',
    ...reportLoans.flatMap(loan=>{
     const latest=latestLog(loan.id)
     return [
-     loan.borrower+' | '+loan.loanType+' '+loan.purpose+' | '+money(loan.amount),
-     'Status: '+loan.status+' | Processor: '+(loan.processor||'Unassigned'),
-     'Contingency Removal: '+date(loan.contingencyRemoval)+' | Closing: '+date(loan.closing)+' | Rate Lock Expiration: '+(loan.locked?date(loan.lockExp):'Floating'),
-     ...internalFields(loan).map(([label,value])=>label+': '+value),
-     'Agent-facing update: '+(loan.agentUpdate||'None'),
-     'General file notes: '+(loan.notes||'None'),
-     'Latest note: '+(latest?latest.content:'No update recorded.'),
-     latest?'Updated by '+latest.author+' · '+new Date(latest.createdAt).toLocaleString('en-US'):'',
-     ...activityLog.filter(e=>e.loanId===loan.id&&e.id!==latest?.id).map(e=>e.author+' · '+new Date(e.createdAt).toLocaleString()+' — '+e.content),
+     loan.borrower+' — '+loan.loanType+' '+loan.purpose+' | '+money(loan.amount),
+     loan.status+' | Close: '+shortDate(loan.closing)+(loan.purpose==='Purchase'?' | CR: '+shortDate(loan.contingencyRemoval):'')+' | '+(loan.locked?'Locked'+(loan.lockExp?' to '+shortDate(loan.lockExp):''):'Floating'),
+     'Latest ('+(latest?new Date(latest.createdAt).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'—')+'): '+(latest?.content?.trim().replace(/\s+/g,' ')||'No posted update yet.'),
      ''
     ]
-   })
+   }),
+   ...(reportLoans.length?[]:['No active loans.'])
   ]
   try{await navigator.clipboard.writeText(lines.join('\n'));setReportCopied(true);setReportNotice('Copied to clipboard.')}
   catch{setReportCopied(false);setReportNotice('Could not copy the report. Please retry.')}
@@ -343,8 +338,8 @@ export default function PipelineManager({initialWorkspaceId}:{initialWorkspaceId
   {printReport&&<div className="fixed inset-0 z-[80] overflow-auto bg-black/50 p-3 sm:p-6" onMouseDown={event=>{if(event.target===event.currentTarget)setPrintReport(false)}}>
    <div className="mx-auto max-w-[1150px] bg-white shadow-xl">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e7e0d8] px-6 py-4 print:hidden">
-     <div><h2 className="text-base font-semibold">Pipeline Report Preview</h2><p className="mt-1 text-xs text-[#81766b]">Active loans only · US Letter landscape</p></div>
-     <div className="flex flex-wrap items-center gap-3"><button disabled={!!reportBusy} onClick={()=>void copyReport()} className="border border-[#a26028] px-4 py-2 text-xs font-semibold text-[#a26028] disabled:opacity-60">{reportBusy==='copy'?'Copying…':reportCopied?'✓ Copied':'Copy Report for Email'}</button><button disabled={!!reportBusy} onClick={()=>void printPipeline()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">{reportBusy==='print'?'Preparing…':'Print / Save PDF'}</button><span role="status" className="text-xs text-[#74685b]">{reportNotice}</span><button aria-label="Close print preview" onClick={()=>setPrintReport(false)} className="border border-[#ded6cc] px-3 py-2 text-xs">Close</button></div>
+     <div><h2 className="text-base font-semibold">Pipeline Report Preview</h2><p className="mt-1 text-xs text-[#81766b]">Active loans only · Detailed PDF (landscape) or brief daily email</p></div>
+     <div className="flex flex-wrap items-center gap-3"><button disabled={!!reportBusy} onClick={()=>void copyReport()} className="border border-[#a26028] px-4 py-2 text-xs font-semibold text-[#a26028] disabled:opacity-60">{reportBusy==='copy'?'Copying…':reportCopied?'✓ Copied' :'Copy Daily Email Update'}</button><button disabled={!!reportBusy} onClick={()=>void printPipeline()} className="bg-[#a26028] px-4 py-2 text-xs font-semibold text-white disabled:opacity-60">{reportBusy==='print'?'Preparing…':'Print / Save PDF'}</button><span role="status" className="text-xs text-[#74685b]">{reportNotice}</span><button aria-label="Close print preview" onClick={()=>setPrintReport(false)} className="border border-[#ded6cc] px-3 py-2 text-xs">Close</button></div>
     </div>
     <section id="pipeline-print-report" className="bg-white px-7 py-7 text-[#28241f] sm:px-9">
      <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#a26028] pb-4"><div><div className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#a26028]">LG Loan Toolbox</div><h1 className="mt-1 text-2xl font-semibold">Pipeline Report</h1><p className="mt-1 text-xs text-[#726a62]">Internal team review · Active files · Confidential</p></div><div className="text-right text-xs text-[#63594f]"><p><strong>Generated:</strong> {new Date().toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'})}</p><p className="mt-1"><strong>Prepared by:</strong> {author}</p></div></div>
