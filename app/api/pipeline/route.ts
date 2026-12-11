@@ -70,11 +70,14 @@ export async function GET(req:Request){
   ...(ownedWorkspaces.data??[]).map(w=>({...w,role:'owner'})),
   ...(others.data??[]).filter(w=>!(ownedWorkspaces.data??[]).some(o=>o.id===w.id)).map(w=>({...w,role:memberships.find(m=>m.workspace_id===w.id)?.role??'viewer'}))
  ]
+ const roster=await db.from('toolbox_team_memberships').select('user_id,role,display_name,module_keys').eq('workspace_id',access.workspaceId)
+ if(roster.error)return NextResponse.json({error:'Could not load team roster'},{status:500})
+ const teamMembers=(roster.data??[]).filter(m=>['processor','assistant'].includes(m.role)&&m.module_keys?.includes('pipeline')).map(m=>({id:m.user_id,role:m.role,name:m.display_name||'Team member'}))
  const namedChoices=await withLoanOfficerTeamNames(db,choices)
  const owner=choices.find(w=>w.id===access.workspaceId)?.owner_user_id
  const profile=owner?await db.from('toolbox_profiles').select('full_name,company,nmls,company_nmls,phone,email,website,license_state,license_number,tagline,disclosure,logo_url,headshot_url').eq('user_id',owner).maybeSingle():null
  if(profile?.error)return NextResponse.json({error:'Could not load team branding'},{status:500})
- return NextResponse.json({workspaceId:access.workspaceId,role:access.role,workspaces:namedChoices,profile:profile?.data??null,loans:loans.data??[],activity:(logs.data??[]).map(e=>({...e,can_delete:access.role!=='viewer'&&(access.owner||e.author_user_id===viewer.user.id)}))},{headers:{'Cache-Control':'no-store'}})
+ return NextResponse.json({workspaceId:access.workspaceId,role:access.role,teamMembers,viewerId:viewer.user.id,workspaces:namedChoices,profile:profile?.data??null,loans:loans.data??[],activity:(logs.data??[]).map(e=>({...e,can_delete:access.role!=='viewer'&&(access.owner||e.author_user_id===viewer.user.id)}))},{headers:{'Cache-Control':'no-store'}})
 }
 export async function POST(req:Request){
  const viewer=await getViewer()
@@ -89,6 +92,16 @@ export async function POST(req:Request){
  if(body.action==='save'){
   const parsed=parseLoan(body.loan)
   if(!parsed)return NextResponse.json({error:'Invalid loan fields'},{status:400})
+  for(const [field,role] of [['processor_user_id','processor'],['loa_user_id','assistant']] as const){
+   const value=body.loan[field]
+   if(value===undefined)continue
+   if(value===null||value===''){parsed[field]=null;if(role==='processor')parsed.processor='';continue}
+   if(!uuid(value))return NextResponse.json({error:'Invalid team assignment'},{status:400})
+   const member=await db.from('toolbox_team_memberships').select('role,module_keys,display_name').eq('workspace_id',access.workspaceId).eq('user_id',value).maybeSingle()
+   if(member.error||member.data?.role!==role||!member.data?.module_keys?.includes('pipeline'))return NextResponse.json({error:'Assigned person must be authorized for Loan Pilot on this team'},{status:400})
+   parsed[field]=value
+   if(role==='processor')parsed.processor=member.data.display_name||'Team member'
+  }
   if(body.loanId){
    if(!uuid(body.loanId))return NextResponse.json({error:'Invalid loan ID'},{status:400})
    const {data,error}=await db.from('toolbox_pipeline_loans').update({...parsed,updated_by:viewer.user.id,updated_at:now}).eq('workspace_id',access.workspaceId).eq('id',body.loanId).select('id').maybeSingle()
