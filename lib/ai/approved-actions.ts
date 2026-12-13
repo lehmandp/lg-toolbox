@@ -1,18 +1,23 @@
 import 'server-only'
 import {createAdminClient} from '@/lib/supabase/server'
+import {prepareRealtorCall,publicProposal} from '@/lib/ai/realtor-call'
 const metricNames=['calls','face','bread','events','content','cards','gifts','newRealtors','newOffices','newVips','leads','deals']
-export const actionTool={type:'function',function:{name:'propose_business_updates',description:'Prepare explicit user-requested task creation, task completion, or already completed activity logging for review. Never execute. Do not infer activity counts, task identity or dates. Use only when the latest user message clearly requests recording or changing records.',parameters:{type:'object',properties:{actions:{type:'array',items:{type:'object',properties:{type:{enum:['log_activity','create_task','complete_task']},date:{type:'string'},note:{type:'string'},metrics:{type:'object',properties:Object.fromEntries(metricNames.map(k=>[k,{type:'integer',minimum:1,maximum:1000}])),additionalProperties:false},title:{type:'string'},id:{type:'integer'}},required:['type'],additionalProperties:false},minItems:1,maxItems:10}},required:['actions'],additionalProperties:false}}}
+export const actionTool={type:'function',function:{name:'propose_business_updates',description:'Prepare explicit user-requested task creation, task completion, completed Realtor call logging, or already completed activity logging for review. Never execute. Do not infer activity counts, task identity or dates. Use only when the latest user message clearly requests recording or changing records.',parameters:{type:'object',properties:{actions:{type:'array',items:{type:'object',properties:{type:{enum:['log_activity','create_task','complete_task','realtor_call']},date:{type:'string'},note:{type:'string'},metrics:{type:'object',properties:Object.fromEntries(metricNames.map(k=>[k,{type:'integer',minimum:1,maximum:1000}])),additionalProperties:false},title:{type:'string'},id:{type:'integer'},name:{type:'string'},company:{type:'string'},outcome:{type:'string',enum:['Connected','Detailed voicemail left','Referral received','Meeting / invitation accepted','Connected — follow up','Left message / no answer','Meeting pending','Meeting scheduled']},kind:{type:'string',enum:['Leads','Pre-approvals','Go-To Conversation','Invitation','Other']},next:{type:'string'},meeting:{type:'string'},meetingTime:{type:'string'}},required:['type'],additionalProperties:false},minItems:1,maxItems:10}},required:['actions'],additionalProperties:false}}}
 export async function prepareActions(uid:string,chatId:string,raw:unknown,today:string){
  const db=createAdminClient()
  const b=raw as any
  if(!b||!Array.isArray(b.actions)||!b.actions.length||b.actions.length>10)throw Error('Invalid proposed actions')
  const actions:any[]=[]
  const used=new Set<number>()
+ let realtorCount=0
  for(const x of b.actions){
   if(x?.type==='log_activity'){
    if(typeof x.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||x.date>today||!Number.isFinite(Date.parse(x.date+'T00:00:00Z'))||new Date(x.date+'T00:00:00Z').toISOString().slice(0,10)!==x.date||Date.parse(today)-Date.parse(x.date)>365*86400000||!x.metrics||typeof x.metrics!=='object'||Array.isArray(x.metrics))throw Error('Invalid activity date or counts')
    const pairs=Object.entries(x.metrics);if(!pairs.length||pairs.some(([k,v])=>!metricNames.includes(k)||typeof v!=='number'||!Number.isInteger(v)||v<1||v>1000))throw Error('Invalid activity counts')
    actions.push({type:x.type,date:x.date,metrics:Object.fromEntries(pairs),note:typeof x.note==='string'?x.note.slice(0,500):''})
+  }else if(x?.type==='realtor_call'){
+   if(++realtorCount>1)throw Error('Approve one Realtor call at a time.')
+   actions.push(await prepareRealtorCall(uid,x,today))
   }else if(x?.type==='create_task'){
    if(typeof x.title!=='string'||!x.title.trim()||x.title.trim().length>240)throw Error('Invalid task title')
    actions.push({type:x.type,title:x.title.trim()})
@@ -26,5 +31,5 @@ export async function prepareActions(uid:string,chatId:string,raw:unknown,today:
  }
  const {data,error}=await db.from('toolbox_ai_actions').insert({user_id:uid,conversation_id:chatId,actions}).select('id,actions,status,created_at').single()
  if(error||!data)throw Error('Could not save proposal')
- return data
+ return publicProposal(data)
 }
