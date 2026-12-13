@@ -6,6 +6,7 @@ import type { Tool } from '@/lib/types'
 import InlineNativeModule, { isInlineNativeModule } from '@/components/workspace-native-modules'
 import TasksModule from '@/components/tasks-module'
 import AIWorkspace from '@/components/ai-workspace'
+import DailyPlan from '@/components/daily-plan'
 import {marketplaceSection} from '@/lib/marketplace-kind'
 import HtmlToolViewer from '@/components/html-tool-viewer'
 import MarketplaceWorkspace from '@/components/marketplace-workspace'
@@ -194,8 +195,9 @@ export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, welco
           <div className="text-[11px] font-medium uppercase tracking-[.16em] text-primary">Toolbox AI</div>
           <h1 className="mt-5 text-[34px] font-medium tracking-[-1.2px] md:text-[43px]">What are we working on today?</h1>
           <p className="mt-3 max-w-[570px] text-[13px] leading-6 text-muted-foreground">Your Chief of Staff for planning, prospecting, production, and everything in between.</p>
-          <div className="mt-12 flex flex-wrap gap-2">
-            <button onClick={()=>beginChat('Help me build a balanced, realistic gameplan for today based on my theme day, pipeline priorities, prospecting goals, and the work I need to accomplish. Distinguish actual connected data from anything you cannot yet see.')} className="border border-[#d8cec3] bg-white px-4 py-3 text-xs text-[#65452e] hover:border-primary">Plan my day ↗</button>
+          <DailyPlan active={active==='home'} onChat={beginChat} onOpen={(name,path)=>open(name,path,'module')} />
+          <div className="mt-8 flex flex-wrap gap-2">
+            <button onClick={()=>beginChat('Help me build a balanced, realistic gameplan for today based on my theme day, pipeline priorities, prospecting goals, and the work I need to accomplish. Distinguish actual connected data from anything you cannot yet see.')} className="border border-[#d8cec3] bg-white px-4 py-3 text-xs text-[#65452e] hover:border-primary">Discuss my day ↗</button>
             <button onClick={()=>beginChat('Help me prepare for today’s Realtor conversations.')} className="border border-[#e6e0da] bg-white px-4 py-3 text-xs hover:border-primary">Realtor conversations</button>
             <button onClick={()=>beginChat('Help me review the most important production priorities today.')} className="border border-[#e6e0da] bg-white px-4 py-3 text-xs hover:border-primary">Production priorities</button>
           </div>
