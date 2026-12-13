@@ -1,12 +1,14 @@
 'use client'
 import {useEffect,useState} from 'react'
 import Link from 'next/link'
+import ChiefOfStaffInterview from '@/components/chief-of-staff-interview'
 
 export default function AIConnectionSettings(){
  const [status,setStatus]=useState<'checking'|'connected'|'disconnected'|'reconnect'|'error'>('checking')
  const [key,setKey]=useState('')
  const [busy,setBusy]=useState(false)
  const [notice,setNotice]=useState('')
+ const [newConnection,setNewConnection]=useState(false)
  async function refresh(){
   try{
    const response=await fetch('/api/ai/settings',{cache:'no-store'})
@@ -24,8 +26,9 @@ export default function AIConnectionSettings(){
    const data=await response.json()
    if(!response.ok)throw Error(data.error||'Could not save key')
    setKey('')
+   setNewConnection(status!=='connected')
    setStatus('connected')
-   setNotice('OpenAI connection saved.')
+   setNotice('OpenAI connection saved. You can now personalize your Chief of Staff below.')
   }catch(error){setNotice(error instanceof Error?error.message:'Could not save key')}
   finally{setBusy(false)}
  }
@@ -60,5 +63,6 @@ export default function AIConnectionSettings(){
    {status==='error'&&<button type="button" onClick={()=>void refresh()} disabled={busy} className="text-sm underline">Retry</button>}
   </div>
   {notice&&<p className="mt-4 text-sm" role="status">{notice}</p>}
+  {status==='connected'&&<ChiefOfStaffInterview startOpen={newConnection}/>}
  </section>
 }
