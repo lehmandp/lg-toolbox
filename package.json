@@ -17,7 +17,8 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "server-only": "^0.0.1",
-    "stripe": "^22.6.2"
+    "stripe": "^22.6.2",
+    "pdfjs-dist": "5.4.624"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

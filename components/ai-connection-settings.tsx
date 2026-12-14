@@ -1,12 +1,16 @@
 'use client'
 import {useEffect,useState} from 'react'
 import Link from 'next/link'
+import ChiefOfStaffInterview from '@/components/chief-of-staff-interview'
+import AIUsageSettings from '@/components/ai-usage-settings'
+import AIKnowledgeSettings from '@/components/ai-knowledge-settings'
 
 export default function AIConnectionSettings(){
  const [status,setStatus]=useState<'checking'|'connected'|'disconnected'|'reconnect'|'error'>('checking')
  const [key,setKey]=useState('')
  const [busy,setBusy]=useState(false)
  const [notice,setNotice]=useState('')
+ const [newConnection,setNewConnection]=useState(false)
  async function refresh(){
   try{
    const response=await fetch('/api/ai/settings',{cache:'no-store'})
@@ -24,8 +28,9 @@ export default function AIConnectionSettings(){
    const data=await response.json()
    if(!response.ok)throw Error(data.error||'Could not save key')
    setKey('')
+   setNewConnection(status!=='connected')
    setStatus('connected')
-   setNotice('OpenAI connection saved.')
+   setNotice('OpenAI connection saved. You can now personalize your Chief of Staff below.')
   }catch(error){setNotice(error instanceof Error?error.message:'Could not save key')}
   finally{setBusy(false)}
  }
@@ -60,5 +65,9 @@ export default function AIConnectionSettings(){
    {status==='error'&&<button type="button" onClick={()=>void refresh()} disabled={busy} className="text-sm underline">Retry</button>}
   </div>
   {notice&&<p className="mt-4 text-sm" role="status">{notice}</p>}
+  {status==='connected'&&<ChiefOfStaffInterview startOpen={newConnection}/>}
+  <AIUsageSettings/>
+  <AIKnowledgeSettings/>
+  <div className="mt-6 border-t border-border pt-6"><h3 className="text-lg font-semibold">Research Specialist</h3><p className="mt-2 text-sm text-muted-foreground">Use the same OpenAI key for optional public internet research and official lending guideline searches. Public web research is enabled by default in the AI chat; turn it off there to avoid search charges. Search and model usage are billed by OpenAI. Research has no record-editing tools and receives a de-identified public question rather than your business snapshot. Do not enter identifiable client details.</p></div>
  </section>
 }
