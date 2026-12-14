@@ -16,7 +16,7 @@ export async function getTeamIdentity(user:User,isAdmin=false,acceptInvitations=
  const db=createAdminClient()
  const {data:entitlement,error:entError}=await db.from('toolbox_lo_entitlements').select('user_id').eq('user_id',user.id).maybeSingle()
  if(entError)throw new Error('Team entitlement lookup failed')
- const isLoanOfficer=isAdmin||!!entitlement
+ let isLoanOfficer=isAdmin||!!entitlement
  const email=user.email?.trim().toLowerCase()
  if(acceptInvitations&&email&&user.email_confirmed_at){
   const {data:pending,error:pendingError}=await db.from('toolbox_team_invitations').select('id').eq('invitee_email',email).eq('status','pending').limit(20)
@@ -31,6 +31,22 @@ export async function getTeamIdentity(user:User,isAdmin=false,acceptInvitations=
   db.from('toolbox_team_memberships').select('workspace_id,role,module_keys').eq('user_id',user.id)
  ])
  if(owned.error||memberships.error)throw new Error('Team access lookup failed')
+ // A verified independent registration receives a free personal LO account.
+ // Existing team members and anyone with an invitation history are never
+ // automatically upgraded. Client-supplied user metadata is not trusted.
+ // Only the workspace onboarding/verified callback path may provision.
+ if(acceptInvitations&&!isLoanOfficer&&email&&user.email_confirmed_at&&!(memberships.data??[]).length){
+  const [byEmail,byUser]=await Promise.all([
+   db.from('toolbox_team_invitations').select('id').eq('invitee_email',email).limit(1),
+   db.from('toolbox_team_invitations').select('id').eq('accepted_by',user.id).limit(1)
+  ])
+  if(byEmail.error||byUser.error)throw new Error('Account registration classification failed')
+  if(!(byEmail.data??[]).length&&!(byUser.data??[]).length){
+   const {error}=await db.from('toolbox_lo_entitlements').upsert({user_id:user.id},{onConflict:'user_id',ignoreDuplicates:true})
+   if(error)throw new Error('Could not activate free Loan Officer account')
+   isLoanOfficer=true
+  }
+ }
  const ids=(memberships.data??[]).map(m=>m.workspace_id)
  const memberTeams=ids.length?await db.from('toolbox_team_workspaces').select('id,name,owner_user_id').in('id',ids):{data:[],error:null}
  if(memberTeams.error)throw new Error('Member team lookup failed')

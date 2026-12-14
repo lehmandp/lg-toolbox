@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import {getTeamIdentity} from '@/lib/team/identity'
+import {ensureDefaultModules} from '@/lib/default-modules'
 
 /**
  * Exchanges the emailed one-time code for a session cookie, then forwards
@@ -18,7 +20,7 @@ export async function GET(request: NextRequest) {
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.auth.exchangeCodeForSession(code)
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code)
 
   if (error) {
     return NextResponse.redirect(
@@ -26,5 +28,15 @@ export async function GET(request: NextRequest) {
     )
   }
 
+  // The exchanged identity is verified by Auth; never use a client role claim.
+  if(data.user?.email_confirmed_at){
+    try{
+      const team=await getTeamIdentity(data.user,false,true)
+      if(team.isLoanOfficer)await ensureDefaultModules(data.user.id)
+    }catch{
+      // Workspace entry retries provisioning; do not discard a valid session.
+      return NextResponse.redirect(`${origin}/workspace`)
+    }
+  }
   return NextResponse.redirect(`${origin}${safeNext}`)
 }

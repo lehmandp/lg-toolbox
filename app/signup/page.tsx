@@ -95,7 +95,7 @@ export default function SignupPage() {
         <div className="eyebrow mb-6">GET STARTED</div>
         <h1 className="mb-4">Create your account</h1>
         <p className="mb-10 text-sm text-muted-foreground">
-          Create one account for LG Loan Toolbox. If a Loan Officer has invited you, your assigned teams and applications appear automatically after you verify your email.
+          Loan Officers can create a free personal account with four native apps included. If you were invited as support staff, use the email address on your invitation. Your assigned teams and applications appear after email verification.
         </p>
         <Suspense fallback={null}><SignupForm /></Suspense>
       </div>
