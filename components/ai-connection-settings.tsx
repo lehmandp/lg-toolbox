@@ -2,6 +2,7 @@
 import {useEffect,useState} from 'react'
 import Link from 'next/link'
 import ChiefOfStaffInterview from '@/components/chief-of-staff-interview'
+import AIKnowledgeSettings from '@/components/ai-knowledge-settings'
 
 export default function AIConnectionSettings(){
  const [status,setStatus]=useState<'checking'|'connected'|'disconnected'|'reconnect'|'error'>('checking')
@@ -64,5 +65,6 @@ export default function AIConnectionSettings(){
   </div>
   {notice&&<p className="mt-4 text-sm" role="status">{notice}</p>}
   {status==='connected'&&<ChiefOfStaffInterview startOpen={newConnection}/>}
+  <AIKnowledgeSettings/>
  </section>
 }
