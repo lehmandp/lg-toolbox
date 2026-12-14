@@ -1,6 +1,14 @@
 import 'server-only'
 const agencyDomains=['selling-guide.fanniemae.com','servicing-guide.fanniemae.com','singlefamily.fanniemae.com','fanniemae.com','guide.freddiemac.com','sf.freddiemac.com','freddiemac.com','va.gov','benefits.va.gov','hud.gov','rd.usda.gov','usda.gov','ecfr.gov','federalregister.gov','consumerfinance.gov']
 export const researchTool={type:'function',function:{name:'delegate_public_research',description:'Delegate a public, de-identified research question to the read-only Research Specialist. Use for current external information, specific lending guidelines, market research and industry developments. Do not send private account data, borrower information, saved contacts, internal notes, credentials, or conversation history. Ask the user for a public or anonymized question if necessary.',parameters:{type:'object',properties:{question:{type:'string'},scope:{type:'string',enum:['guidelines','public']}},required:['question','scope'],additionalProperties:false}}}
+export function requiresGuidelineResearch(question:string){
+ const q=question.toLowerCase()
+ const agency=/\b(fannie\s*mae|freddie\s*mac|fnma|fhlmc|fha|hud|usda|va|veterans affairs|cfpb)\b/.test(q)
+ const rule=/\b(guidelines?|underwrit\w*|eligib\w*|selling guide|handbook|requirements?|concessions?|allowable|permitted|qualif\w*|ltv|dti|funding fee|entitlement)\b/.test(q)
+ const questionForm=/\b(can|may|does|do|is|are|what|how|which|cite|verify|confirm|look up|research)\b|\?/.test(q)
+ const internal=/^\s*(save|remember|log|add|create|update|complete|remove|delete)\b/.test(q)
+ return !internal&&questionForm&&(agency&&rule||/\b(?:mortgage|loan|lending|borrower)\b/.test(q)&&rule)
+}
 type Source={title:string;url:string}
 function safeSource(a:any):Source|null{
  if(a?.type!=='url_citation'||typeof a.url!=='string'||a.url.length>800)return null

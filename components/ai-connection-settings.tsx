@@ -66,6 +66,6 @@ export default function AIConnectionSettings(){
   {notice&&<p className="mt-4 text-sm" role="status">{notice}</p>}
   {status==='connected'&&<ChiefOfStaffInterview startOpen={newConnection}/>}
   <AIKnowledgeSettings/>
-  <div className="mt-6 border-t border-border pt-6"><h3 className="text-lg font-semibold">Research Specialist</h3><p className="mt-2 text-sm text-muted-foreground">Use the same OpenAI key for optional public internet research and official lending guideline searches. Enable web research in the AI chat when needed. Search and model usage are billed by OpenAI. Research has no record-editing tools and receives a de-identified public question rather than your business snapshot. Do not enter identifiable client details.</p></div>
+  <div className="mt-6 border-t border-border pt-6"><h3 className="text-lg font-semibold">Research Specialist</h3><p className="mt-2 text-sm text-muted-foreground">Use the same OpenAI key for optional public internet research and official lending guideline searches. Public web research is enabled by default in the AI chat; turn it off there to avoid search charges. Search and model usage are billed by OpenAI. Research has no record-editing tools and receives a de-identified public question rather than your business snapshot. Do not enter identifiable client details.</p></div>
  </section>
 }
