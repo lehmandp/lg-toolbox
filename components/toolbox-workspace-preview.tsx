@@ -36,9 +36,9 @@ function moduleIcon(path:string):NavIcon{
  return 'apps'
 }
 type Tab = { id: string; name: string; href: string; kind: 'home' | 'module' | 'tool' | 'directory' }
-export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, welcomeName='', viewerId='' }: { catalog: Tool[]; aiAllowed?:boolean; welcomeName?:string; viewerId?:string }) {
+export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, aiConnected=false, welcomeName='', viewerId='' }: { catalog: Tool[]; aiAllowed?:boolean; aiConnected?:boolean; welcomeName?:string; viewerId?:string }) {
   const [active, setActive] = useState('home')
-  const [tabs, setTabs] = useState<Tab[]>([{ id: 'home', name: aiAllowed?'Toolbox AI':'Home', href: '/workspace', kind: 'home' }])
+  const [tabs, setTabs] = useState<Tab[]>([{ id: 'home', name: aiConnected?'Toolbox AI':'Home', href: '/workspace', kind: 'home' }])
   const [collapsed,setCollapsed]=useState(false)
   const sidebarKey='lg-toolbox-sidebar:'+viewerId
   const [hydrated, setHydrated] = useState(false)
@@ -65,7 +65,7 @@ export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, welco
   useEffect(() => { if (!hydrated || favoriteIds===null) return; try { window.localStorage.setItem('lg-workspace-preview-favorites', JSON.stringify(favoriteIds)) } catch { /* Optional. */ } }, [favoriteIds, hydrated])
 
   const open = (name: string, href: string, kind: Tab['kind'] = 'module') => {
-    if(!aiAllowed&&href.startsWith('/toolbox-ai'))return
+    if(!aiConnected&&href.startsWith('/toolbox-ai'))return
     // A single tab per destination. All native content stays mounted when inactive.
     setTabs(old => old.some(t => t.id === href) ? old : [...old, { id: href, name, href, kind }])
     setActive(href)
@@ -147,7 +147,7 @@ export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, welco
     if (active === id) setActive('home')
   }
   function beginChat(text?:string){
-    if(!aiAllowed)return
+    if(!aiConnected)return
     const content=(text??prompt).trim()
     if(!content){open('AI Chat','/toolbox-ai','module');return}
     setInitialChatRequest({key:Date.now(),prompt:content})
@@ -165,8 +165,8 @@ export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, welco
         <button type="button" aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'} aria-expanded={!collapsed} onClick={()=>setCollapsed(v=>!v)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[#766858] hover:bg-white hover:text-primary"><NavGlyph name="panel"/></button>
       </div>
       <div className="mt-3 space-y-1">
-        {aiAllowed&&navItem('Toolbox AI','ai',()=>open('AI Chat','/toolbox-ai','module'),active==='home'||active==='/toolbox-ai')}
-        {!aiAllowed&&navItem('Home','home',()=>setActive('home'),active==='home')}
+        {aiConnected&&navItem('Toolbox AI','ai',()=>open('AI Chat','/toolbox-ai','module'),active==='home'||active==='/toolbox-ai')}
+        {!aiConnected&&navItem('Home','home',()=>setActive('home'),active==='home')}
         {navItem('Tasks','tasks',()=>open('Tasks','/tasks','module'),active==='/tasks')}
       </div>
       {navSection('Native apps')}
@@ -190,7 +190,7 @@ export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, welco
         {moduleLinks.map(m=><button key={m.href} onClick={()=>openNative(m.name,m.href,'module')} className="border border-[#e1dad3] px-2 py-1 text-[10px]">{m.name}</button>)}
       </div>
       <div style={{display:active==='home'?'block':'none'}}>
-        {aiAllowed?<main className="mx-auto flex max-w-[1000px] flex-col px-6 py-16 lg:px-12 lg:py-24">
+        {aiConnected?<main className="mx-auto flex max-w-[1000px] flex-col px-6 py-16 lg:px-12 lg:py-24">
           <div className="text-[11px] font-medium uppercase tracking-[.16em] text-primary">Toolbox AI</div>
           <h1 className="mt-5 text-[34px] font-medium tracking-[-1.2px] md:text-[43px]">What are we working on today?</h1>
           <p className="mt-3 max-w-[570px] text-[13px] leading-6 text-muted-foreground">Your Chief of Staff for planning, prospecting, production, and everything in between.</p>
@@ -207,7 +207,7 @@ export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, welco
             </div>
           </form>
           <button onClick={()=>beginChat()} className="mt-5 self-start text-xs text-primary underline">View previous chats</button>
-        </main>: <main className="mx-auto flex max-w-[1000px] flex-col px-6 py-16 lg:px-12 lg:py-24"><div className="text-[11px] font-medium uppercase tracking-[.16em] text-primary">LG Loan Toolbox</div><h1 className="mt-5 text-[34px] font-medium tracking-tight md:text-[43px]">Welcome{welcomeName?", "+welcomeName:""}.</h1><p className="mt-3 max-w-[570px] text-[13px] leading-6 text-muted-foreground">Your apps, tasks and tools are ready when you are.</p></main>}
+        </main>: <main className="mx-auto flex max-w-[1000px] flex-col px-6 py-16 lg:px-12 lg:py-24"><div className="text-[11px] font-medium uppercase tracking-[.16em] text-primary">LG Loan Toolbox</div><h1 className="mt-5 text-[34px] font-medium tracking-tight md:text-[43px]">Welcome{welcomeName?", "+welcomeName:""}.</h1><p className="mt-3 max-w-[570px] text-[13px] leading-6 text-muted-foreground">Your apps, tasks and tools are ready when you are.</p>{aiAllowed&&<section className="mt-10 max-w-[680px] border border-[#e2ded8] bg-white p-6 sm:p-8"><div className="eyebrow mb-3">MEET TOOLBOX AI</div><h2 className="text-xl font-medium">Your personal AI-powered Chief of Staff.</h2><p className="mt-3 text-sm leading-6 text-muted-foreground">Designed specifically for mortgage professionals, Toolbox AI helps you manage, grow and organize your business.</p><ul className="mt-5 space-y-3 text-sm">{['Plan your day and prioritize your activities','Track your goals and business performance','Develop Realtor and consumer-direct marketing strategies','Research lending guidelines with cited sources','Research markets, industry news and business opportunities','Learn your business, preferences and processes','Manage tasks, projects and daily commitments'].map(t=><li key={t} className="flex gap-3"><span className="text-primary">✓</span>{t}</li>)}</ul><p className="mt-6 border-t border-border pt-5 text-sm leading-6">To get started, simply add your OpenAI API credentials in Settings and personalize your AI experience.</p><Link href="/settings" className="btn-primary mt-4 inline-flex">Set Up Toolbox AI</Link><p className="mt-3 text-xs text-muted-foreground">Setup instructions are provided in Settings. API usage charges apply.</p></section>}</main>}
       </div>
       {tabs.filter(t => t.id !== 'home').map(tab => <div key={tab.id} style={{display:active===tab.id?'block':'none'}} className="min-w-0">
         {tab.href === '/marketplace' ? <MarketplaceWorkspace onLibraryChange={tools=>{const activeIds=new Set(tools.filter(t=>t.inLibrary).map(t=>t.tool_url));setInstalledTools(tools.filter(t=>t.inLibrary));setTabs(old=>old.filter(t=>t.id==='home'||t.href==='/marketplace'||t.href==='/tasks'||t.href==='/toolbox-ai'||!installedTools.some(inst=>inst.tool_url===t.href)||activeIds.has(t.href)));if(installedTools.some(t=>t.tool_url===active&&!activeIds.has(active)))setActive('/marketplace')}} onOpenNative={openNative} /> : tab.href === '/toolbox-ai' ? <AIWorkspace embedded initialRequest={initialChatRequest}/> : tab.href === '/tasks' ? <TasksModule /> : tab.kind === 'directory' ? <main className="mx-auto max-w-4xl px-6 py-10">
