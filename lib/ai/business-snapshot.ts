@@ -1,7 +1,7 @@
 import 'server-only'
 import {createAdminClient} from '@/lib/supabase/server'
 import {localCalendar} from '@/lib/ai/local-calendar'
-import {DEFAULT_SETTINGS} from '@/components/originator-engine/storage'
+import {DEFAULT_SETTINGS,type WeeklyCloseout} from '@/components/originator-engine/storage'
 import {dateAt,scheduleForDay} from '@/lib/ai/planning-context'
 
 export async function businessSnapshot(uid:string,zone:string,requestedDate?:string){
@@ -30,7 +30,7 @@ export async function businessSnapshot(uid:string,zone:string,requestedDate?:str
  const openingDate=opening?.asOf??''
  const parsedOpening=new Date(openingDate+'T00:00:00Z')
  const validOpening=openingDate.startsWith(year+'-')&&Number.isFinite(parsedOpening.getTime())&&parsedOpening.toISOString().slice(0,10)===openingDate
- const closeouts=Object.values(resolved.weeklyCloseouts??{}).filter(c=>c&&typeof c.weekEnd==='string'&&c.weekEnd.startsWith(year+'-')&&(!validOpening||c.weekStart>openingDate))
+ const closeouts=Object.values((resolved.weeklyCloseouts??{}) as Record<string,WeeklyCloseout>).filter(c=>c&&typeof c.weekEnd==='string'&&c.weekEnd.startsWith(year+'-')&&(!validOpening||c.weekStart>openingDate))
  const ytd=closeouts.reduce((a,c)=>({transactions:a.transactions+n(c.transactions),volume:a.volume+n(c.volume),income:a.income+n(c.income)}),{transactions:validOpening?n(opening.transactions):0,volume:validOpening?n(opening.volume):0,income:validOpening?n(opening.income):0})
  const revenuePerLoan=resolved.compType==='flat'?n(resolved.compFlat):n(resolved.avgLoan)*n(resolved.compBps)/10000
  const loansYear=revenuePerLoan>0?n(resolved.annualIncome)/revenuePerLoan:0
