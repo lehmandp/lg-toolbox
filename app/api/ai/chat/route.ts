@@ -1,3 +1,4 @@
+import {recordAIUsage,readAIUsage} from '@/lib/ai/usage'
 import { hasToolboxAiAccess } from '@/lib/ai/access'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
@@ -79,6 +80,7 @@ export async function POST(request:Request) {
         :'AI request failed. Check your OpenAI API account.'
       return NextResponse.json({error},{status:502})
     }
+    await recordAIUsage(user.id,'internal','gpt-4.1-mini',data)
     const message=data?.choices?.[0]?.message
     let reply=message?.content
     let proposal=null
@@ -92,7 +94,9 @@ export async function POST(request:Request) {
           if(!cleanResearchQuestion(args?.question)||!['guidelines','public'].includes(args?.scope))throw Error('Please provide a public, de-identified research question.')
           // Never forward snapshot, operating profile, contacts, or chat history to the research model.
           const scope=forceGuidelines||/\b(guidelines?|underwrit\w*|eligib\w*|ltv|dti|fannie mae|freddie mac|hud handbook|va handbook|usda handbook)\b/i.test(args.question)?'guidelines':args.scope
-          reply=await researchPublic(apiKey,args.question,scope)
+          const budget=await readAIUsage(user.id)
+          if(budget.researchPaused)throw Error('Research paused by your monthly budget setting. Use Copy research prompt or adjust your budget in Settings. Unpriced usage may also pause research.')
+          reply=await researchPublic(apiKey,args.question,scope,user.id)
         }catch(e){reply='Research could not be verified. '+(e instanceof Error?e.message:'Please retry with a narrower public question.')+' No business records were changed.'}
       }else if(call.function?.name==='prepare_business_report'&&body.useModuleData===true){
         try{
@@ -114,12 +118,13 @@ export async function POST(request:Request) {
     if(chat.title==='New chat'){
       try{
         const titleRes=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',signal:AbortSignal.timeout(6500),headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'},body:JSON.stringify({model:'gpt-4.1-mini',max_completion_tokens:40,messages:[{role:'system',content:'Create a brief specific 3-7 word topic title for this conversation. Summarize the topic, not the first words. Reply with only the title, no quotes or punctuation at the end.'},{role:'user',content:'User: '+incoming.content.slice(0,1200)+'\\nAssistant: '+reply.slice(0,700)}]})})
-        if(titleRes.ok){const titleData=await titleRes.json();const candidate=titleData?.choices?.[0]?.message?.content?.trim();if(typeof candidate==='string'&&candidate.length>=4&&candidate.length<=100)conversationTitle=candidate}
+        if(titleRes.ok){const titleData=await titleRes.json();await recordAIUsage(user.id,'internal','gpt-4.1-mini',titleData);const candidate=titleData?.choices?.[0]?.message?.content?.trim();if(typeof candidate==='string'&&candidate.length>=4&&candidate.length<=100)conversationTitle=candidate}
       }catch{/* Keep default title if title generation is unavailable */}
       if(conversationTitle==='New chat')conversationTitle=incoming.content.split(/\s+/).slice(0,7).join(' ').slice(0,75)
     }
     await db.from('ai_conversations').update({updated_at:new Date().toISOString(),title:conversationTitle}).eq('id',conversationId).eq('user_id',user.id)
-    return NextResponse.json({reply,proposal})
+    const usage=await readAIUsage(user.id).catch(()=>null)
+    return NextResponse.json({reply,proposal,usageWarning:usage&&usage.percent>=75?(usage.percent>=100?'Monthly estimated API budget reached.':'Monthly estimated API usage has reached 75% of your budget.'):null})
   }catch{return NextResponse.json({error:'OpenAI could not complete the request'},{status:502})}
   finally{clearTimeout(timeout)}
 }

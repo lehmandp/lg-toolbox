@@ -1,4 +1,5 @@
 import 'server-only'
+import {recordAIUsage} from '@/lib/ai/usage'
 const agencyDomains=['selling-guide.fanniemae.com','servicing-guide.fanniemae.com','singlefamily.fanniemae.com','fanniemae.com','guide.freddiemac.com','sf.freddiemac.com','freddiemac.com','va.gov','benefits.va.gov','hud.gov','rd.usda.gov','usda.gov','ecfr.gov','federalregister.gov','consumerfinance.gov']
 export const researchTool={type:'function',function:{name:'delegate_public_research',description:'Delegate a public, de-identified research question to the read-only Research Specialist. Use for current external information, specific lending guidelines, market research and industry developments. Do not send private account data, borrower information, saved contacts, internal notes, credentials, or conversation history. Ask the user for a public or anonymized question if necessary.',parameters:{type:'object',properties:{question:{type:'string'},scope:{type:'string',enum:['guidelines','public']}},required:['question','scope'],additionalProperties:false}}}
 export function requiresGuidelineResearch(question:string){
@@ -20,7 +21,7 @@ export function cleanResearchQuestion(v:unknown){
  if(typeof v!=='string'||!v.trim()||v.length>1800||privatePattern.test(v))return null
  return v.trim()
 }
-export async function researchPublic(apiKey:string,question:string,scope:'guidelines'|'public'){
+export async function researchPublic(apiKey:string,question:string,scope:'guidelines'|'public',userId:string){
  const clean=cleanResearchQuestion(question)
  if(!clean)throw Error('Please rephrase as a public research question without client details or credentials.')
  const strict=scope==='guidelines'
@@ -43,6 +44,7 @@ export async function researchPublic(apiKey:string,question:string,scope:'guidel
   throw Error(guidance+' ('+details+')')
  }
  const data=await res.json()
+ await recordAIUsage(userId,'research',model,data)
  if(data.status!=='completed'||!Array.isArray(data.output)||!data.output.some((o:any)=>o.type==='web_search_call'&&o.status==='completed'))throw Error('Web search did not finish. Try a narrower question.')
  const sources:Source[]=[];const paragraphs:string[]=[]
  for(const output of data.output){
