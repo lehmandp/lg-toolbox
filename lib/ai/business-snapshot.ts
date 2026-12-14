@@ -24,7 +24,7 @@ export async function businessSnapshot(uid:string,zone:string,requestedDate?:str
  const totals:Record<string,number>={}
  for(const row of activity.data??[])for(const [k,v] of Object.entries(row.metrics??{}))if(typeof v==='number'&&Number.isFinite(v))totals[k]=(totals[k]??0)+v
  const goals=[['calls','weeklyCalls','Calls'],['face','weeklyFace','Face-to-face'],['bread','weeklyBread','Bread-and-butter activities'],['events','weeklyEvents','Events'],['content','weeklyContent','Content'],['cards','weeklyCards','Cards']].map(([metric,key,label])=>({metric,label,actual:totals[metric]??0,goal:Number(resolved[key as keyof typeof resolved])||0}))
- const schedule=resolved.timeBlocks
+ const schedule=settings.data?.settings?.timeBlocks
  const hours=schedule?.overrides?.[day]??schedule?.standard??null
  const people=Array.isArray(realtors.data?.store?.people)?realtors.data.store.people:[]
  const due=people.filter((p:any)=>p.next&&p.next<=calendar.date&&!['Meeting pending','Meeting scheduled','Post-meeting follow-up','Not pursuing'].includes(p.stage))
