@@ -1,23 +1,19 @@
 import {NextResponse} from 'next/server'
-import {getViewer} from '@/lib/auth'
-import {getTeamIdentity} from '@/lib/team/identity'
+import {resolveModuleAccess} from '@/lib/team/module-access'
 import {createAdminClient} from '@/lib/supabase/server'
-import {GET as readLegacy} from '../realtor-partner-engine/route'
+import {fromRows} from '@/lib/team/realtor-legacy'
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}})
-async function owner(){
- const v=await getViewer()
- if(!v)return null
- const team=await getTeamIdentity(v.user,v.isAdmin)
- return team.isLoanOfficer?v.user.id:null
-}
-export async function GET(){
- const uid=await owner();if(!uid)return reply({error:'Loan officer account required'},403)
- const {data,error}=await createAdminClient().from('toolbox_realtor_prospector').select('store,revision').eq('user_id',uid).maybeSingle()
+export async function GET(req:Request){
+ const access=await resolveModuleAccess(req,'realtor-partner')
+ if(!access)return reply({error:'Realtor Prospector access required'},403)
+ const uid=access.userId,db=createAdminClient()
+ const {data,error}=await db.from('toolbox_realtor_prospector').select('store,revision').eq('user_id',uid).maybeSingle()
  if(error)return reply({error:'Could not load saved records'},503)
- if(data)return reply({owner:uid,...data})
- const legacy=await readLegacy();if(!legacy.ok)return reply({error:'Could not load original records'},503)
- const source=await legacy.json()
- return reply({owner:uid,revision:0,legacy:source.store})
+ const scope={owner:uid,delegated:access.viewerId!==uid,readOnly:access.role==='viewer'}
+ if(data)return reply({...scope,...data})
+ const legacy=await db.from('realtor_relationships').select('*').eq('user_id',uid).order('created_at',{ascending:true})
+ if(legacy.error)return reply({error:'Could not load original records'},503)
+ return reply({...scope,revision:0,legacy:fromRows(legacy.data??[])})
 }
 function valid(s:any):boolean{
  if(!s||typeof s!=='object'||Array.isArray(s)||!Array.isArray(s.people)||s.people.length>10000||!s.strategy||!Array.isArray(s.strategy.levels)||s.strategy.levels.length!==4||!Array.isArray(s.strategy.followup)||!Array.isArray(s.strategy.impact)||!Array.isArray(s.topicHistory))return false
@@ -34,7 +30,8 @@ function valid(s:any):boolean{
  return true
 }
 export async function PUT(req:Request){
- const uid=await owner();if(!uid)return reply({error:'Loan officer account required'},403)
+ const access=await resolveModuleAccess(req,'realtor-partner',true);if(!access)return reply({error:'Realtor Prospector editing access required'},403)
+ const uid=access.userId
  if(req.headers.get('origin')!==new URL(req.url).origin)return reply({error:'Invalid origin'},403)
  const raw=await req.text();if(new TextEncoder().encode(raw).length>2900000)return reply({error:'Store too large; export a backup'},413)
  let b;try{b=JSON.parse(raw)}catch{return reply({error:'Invalid request'},400)}

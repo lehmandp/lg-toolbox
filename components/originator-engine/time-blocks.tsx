@@ -1,4 +1,5 @@
 'use client'
+import {useModuleFetch} from '@/components/team-module-context'
 import {useEffect,useState} from 'react'
 import OriginatorEngineNav from './nav'
 import {DEFAULT_SETTINGS, type EngineSettings} from './storage'
@@ -36,6 +37,7 @@ const btn='rounded-[9px] bg-[#a26028] px-4 py-2.5 text-sm font-bold text-white t
 const secondary='rounded-[8px] border border-[#ded3c6] bg-white px-3 py-2 text-xs font-bold text-[#80532c] transition hover:bg-[#f6eee7] motion-safe:active:scale-95 disabled:opacity-50'
 const input='w-full rounded-lg border border-[#ded4ca] bg-white px-2 py-2 text-sm'
 export default function TimeBlocks(){
+  const moduleFetch=useModuleFetch()
  const [s,setS]=useState<Schedule>(defaults)
  const [settings,setSettings]=useState<EngineSettings>(DEFAULT_SETTINGS)
  const [selected,setSelected]=useState(4)
@@ -45,7 +47,7 @@ export default function TimeBlocks(){
  const [feedback,setFeedback]=useState('')
  const [saved,setSaved]=useState(false)
  const [hasSavedSchedule,setHasSavedSchedule]=useState(false)
- useEffect(()=>{let cancel=false;fetch('/api/originator-engine/settings',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();const b=await r.json();if(cancel)return;const next={...DEFAULT_SETTINGS,...b.settings};setSettings(next);if(b.settings?.timeBlocks?.standard&&b.settings?.timeBlocks?.overrides){setS({...defaults(),...b.settings.timeBlocks});setHasSavedSchedule(true)}setReady(true)}).catch(()=>{if(!cancel)setFeedback('Could not load your schedule. Refresh and try again.')}).finally(()=>{if(!cancel)setLoading(false)});return()=>{cancel=true}},[])
+ useEffect(()=>{let cancel=false;moduleFetch('/api/originator-engine/settings',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();const b=await r.json();if(cancel)return;const next={...DEFAULT_SETTINGS,...b.settings};setSettings(next);if(b.settings?.timeBlocks?.standard&&b.settings?.timeBlocks?.overrides){setS({...defaults(),...b.settings.timeBlocks});setHasSavedSchedule(true)}setReady(true)}).catch(()=>{if(!cancel)setFeedback('Could not load your schedule. Refresh and try again.')}).finally(()=>{if(!cancel)setLoading(false)});return()=>{cancel=true}},[])
  const day=(i:number)=>s.overrides[i]||s.standard
  const custom=s.overrides[selected]
  const themes=[settings.monTheme,settings.tueTheme,settings.wedTheme,settings.thuTheme,settings.friTheme,'','']
@@ -60,7 +62,7 @@ export default function TimeBlocks(){
  if(!ready||busy)return
  if(!valid(s.standard)||order.some(i=>!valid(day(i)))||(s.sundayPlanning.enabled&&day(6).off&&!(mins(s.sundayPlanning.start)<mins(s.sundayPlanning.end)))){setFeedback('Check your hours: work must start before it ends, the Red/Green transition must fit inside work hours when both are selected, and lunch must fit inside work hours when enabled.');return}
  setBusy(true);setSaved(false)
- try{const r=await fetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({section:'timeBlocks',settings:{timeBlocks:s}})});if(!r.ok)throw Error();const check=await fetch('/api/originator-engine/settings',{cache:'no-store'});if(!check.ok||!(await check.json()).settings?.timeBlocks?.standard)throw Error();setHasSavedSchedule(true);setSaved(true);setFeedback('✓ Schedule saved.');setTimeout(()=>setSaved(false),1800)}catch{setFeedback('Schedule could not be saved. Your changes are still here.')}finally{setBusy(false)}
+ try{const r=await moduleFetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({section:'timeBlocks',settings:{timeBlocks:s}})});if(!r.ok)throw Error();const check=await moduleFetch('/api/originator-engine/settings',{cache:'no-store'});if(!check.ok||!(await check.json()).settings?.timeBlocks?.standard)throw Error();setHasSavedSchedule(true);setSaved(true);setFeedback('✓ Schedule saved.');setTimeout(()=>setSaved(false),1800)}catch{setFeedback('Schedule could not be saved. Your changes are still here.')}finally{setBusy(false)}
  }
  const saveLabel=busy?'Saving…':saved?'✓ Saved':'Save Schedule'
  return <main className="mx-auto max-w-[1100px] p-[22px] text-[#38312b]"><OriginatorEngineNav/>

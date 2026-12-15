@@ -1,4 +1,5 @@
 'use client'
+import {useModuleFetch} from '@/components/team-module-context'
 
 import { useEffect, useMemo, useState } from 'react'
 import OriginatorEngineNav from './nav'
@@ -20,6 +21,7 @@ function startMonth(d:Date){return new Date(d.getFullYear(),d.getMonth(),1)}
 function endMonth(d:Date){return new Date(d.getFullYear(),d.getMonth()+1,0,23,59,59,999)}
 
 export default function OriginatorEngineProgress(){
+  const moduleFetch=useModuleFetch()
   const [settings,setSettings]=useState<EngineSettings>(DEFAULT_SETTINGS)
   const [activity,setActivity]=useState<ActivityEntry[]>([])
   const [opening,setOpening]=useState({...DEFAULT_SETTINGS.startingProduction})
@@ -30,8 +32,8 @@ export default function OriginatorEngineProgress(){
   useEffect(()=>{
     let cancelled=false
     Promise.all([
-      fetch('/api/originator-engine/settings',{cache:'no-store'}),
-      fetch('/api/originator-engine/activity',{cache:'no-store'}),
+      moduleFetch('/api/originator-engine/settings',{cache:'no-store'}),
+      moduleFetch('/api/originator-engine/activity',{cache:'no-store'}),
     ]).then(async([s,a])=>{
       if(cancelled)return
       if(s.ok){const body=await s.json();const next={...DEFAULT_SETTINGS,...(body.settings??{}),dailyNotes:{...DEFAULT_SETTINGS.dailyNotes,...(body.settings?.dailyNotes??{})},weeklyCloseouts:{...DEFAULT_SETTINGS.weeklyCloseouts,...(body.settings?.weeklyCloseouts??{})},startingProduction:{...DEFAULT_SETTINGS.startingProduction,...(body.settings?.startingProduction??{})}};setSettings(next);setOpening(next.startingProduction)}
@@ -67,7 +69,7 @@ export default function OriginatorEngineProgress(){
     setSavingOpening(true)
     try{
       const updated={...settings,startingProduction:x}
-      const res=await fetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:updated})})
+      const res=await moduleFetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:updated})})
       if(!res.ok)throw Error('Unable to save opening production.')
       setSettings(updated);setEditingOpening(false);setOpeningFeedback('Starting figures saved.')
     }catch(e){setOpeningFeedback(e instanceof Error?e.message:'Unable to save starting figures.')}
@@ -77,7 +79,7 @@ export default function OriginatorEngineProgress(){
     setSavingOpening(true);setOpeningFeedback('')
     try{
       const updated={...settings,startingProduction:{...DEFAULT_SETTINGS.startingProduction}}
-      const res=await fetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:updated})})
+      const res=await moduleFetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:updated})})
       if(!res.ok)throw Error('Unable to clear starting figures.')
       setSettings(updated);setOpening({...DEFAULT_SETTINGS.startingProduction});setEditingOpening(false);setOpeningFeedback('Starting figures cleared.')
     }catch(e){setOpeningFeedback(e instanceof Error?e.message:'Unable to clear starting figures.')}

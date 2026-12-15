@@ -1,4 +1,5 @@
 'use client'
+import {useModuleFetch,useTeamModule} from '@/components/team-module-context'
 
 import { useEffect, useMemo, useState } from 'react'
 import OriginatorEngineNav from './nav'
@@ -13,6 +14,8 @@ const monthly = [
 ] as const
 
 export default function OriginatorEngineGoals() {
+  const moduleFetch=useModuleFetch()
+  const team=useTeamModule()
   const [s,setS]=useState<EngineSettings>(DEFAULT_SETTINGS)
   const [saved,setSaved]=useState(false)
   const [resetting,setResetting]=useState(false)
@@ -20,7 +23,7 @@ export default function OriginatorEngineGoals() {
 
   useEffect(()=>{
     let cancelled=false
-    fetch('/api/originator-engine/settings',{cache:'no-store'}).then(async res=>{
+    moduleFetch('/api/originator-engine/settings',{cache:'no-store'}).then(async res=>{
       if(!res.ok)throw new Error('Could not load goals.')
       const body=await res.json()
       if(!cancelled)setS({
@@ -44,7 +47,7 @@ export default function OriginatorEngineGoals() {
   function update(key:keyof EngineSettings,value:string|number){setS(prev=>({...prev,[key]:value}))}
 
   async function save(){
-    const res=await fetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:s})})
+    const res=await moduleFetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:s})})
     if(!res.ok)return
     setSaved(true);setTimeout(()=>setSaved(false),1800)
   }
@@ -54,7 +57,7 @@ export default function OriginatorEngineGoals() {
     if(!confirmed)return
     setResetting(true);setResetError(null)
     try{
-      const res=await fetch('/api/originator-engine/reset',{method:'POST'})
+      const res=await moduleFetch('/api/originator-engine/reset',{method:'POST'})
       const body=await res.json().catch(()=>({}))
       if(!res.ok)throw new Error(body.error??'Could not reset Originator Engine.')
       localStorage.removeItem(SETTINGS_KEY);localStorage.removeItem(ACTIVITY_KEY)
@@ -118,12 +121,12 @@ export default function OriginatorEngineGoals() {
       {saved&&<span className="text-sm font-bold text-[#4d6846]">Saved.</span>}
     </div>
 
-    <section className="mt-8 rounded-2xl border border-[#e0b4b4] bg-[#fffafa] p-[18px]">
+    {!team&&<section className="mt-8 rounded-2xl border border-[#e0b4b4] bg-[#fffafa] p-[18px]">
       <div className="text-[10px] font-extrabold uppercase tracking-[.08em] text-[#9b3a3a]">Danger Zone</div>
       <div className="mt-1 text-xl font-extrabold">Start Over</div>
       <p className="mt-2 max-w-[760px] text-sm leading-6 text-[#746b62]">Permanently delete all Originator Engine activity, notes, weekly production closeouts, and restore the original goals and Theme Days. Your LG Loan Toolbox account and other tools are not affected.</p>
       <div className="mt-4 flex flex-wrap items-center gap-3"><button onClick={startOver} disabled={resetting} className="rounded-[10px] border border-[#b44a4a] bg-white px-5 py-3 text-sm font-bold text-[#9b3a3a] disabled:opacity-50">{resetting?'Resetting…':'Reset Originator Engine'}</button>{resetError&&<span className="text-sm font-bold text-[#9b3a3a]">{resetError}</span>}</div>
-    </section>
+    </section>}
   </main>
 }
 

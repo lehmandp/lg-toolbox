@@ -1,4 +1,5 @@
 'use client'
+import {useModuleFetch} from '@/components/team-module-context'
 import {useEffect,useRef,useState} from 'react'
 type Template={subject:string;html:string}
 type Props={templateKey:string;original:Template;links?:Record<string,string>;ready?:boolean;title?:string}
@@ -53,6 +54,7 @@ function plainText(html:string){
  return Array.from(t.content.childNodes).map(walk).join('').trim()
 }
 export default function EditableEmailTemplate({templateKey,original,links={},ready=true,title='Editable Email Template'}:Props){
+ const moduleFetch=useModuleFetch()
  const editor=useRef<HTMLDivElement>(null),selection=useRef<Range|null>(null)
  const latest=useRef({original,links});latest.current={original,links}
  const [subject,setSubject]=useState(original.subject),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[dirty,setDirty]=useState(false),[failed,setFailed]=useState(false)
@@ -63,7 +65,7 @@ export default function EditableEmailTemplate({templateKey,original,links={},rea
   let alive=true
   setLoading(true);setFailed(false);setNotice('');setSaved(false);setDirty(false)
   if(!ready)return
-  fetch('/api/email-templates?key='+encodeURIComponent(templateKey),{cache:'no-store'}).then(async r=>{
+  moduleFetch('/api/email-templates?key='+encodeURIComponent(templateKey),{cache:'no-store'}).then(async r=>{
    const d=await r.json();if(!r.ok)throw Error(d.error||'Could not load template')
    if(!alive)return
    apply(d.template||latest.current.original);setSaved(!!d.template)
@@ -103,7 +105,7 @@ export default function EditableEmailTemplate({templateKey,original,links={},rea
   const html=cleanHtml(editor.current.innerHTML,latest.current.links,'save')
   if(action==='save'&&(!subject.trim()||!plainText(html))){setNotice('Enter a subject and email body before saving.');return}
   setBusy(true);setNotice('')
-  try{const r=await fetch('/api/email-templates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,key,subject,html})});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not save')
+  try{const r=await moduleFetch('/api/email-templates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,key,subject,html})});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not save')
    if(activeKey.current!==key)return
    if(action==='revert'){apply(latest.current.original);setSaved(false);setNotice('Original template restored.')}
    else{setSaved(true);setDirty(false);setNotice('Your version has been saved.')}

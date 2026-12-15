@@ -1,16 +1,16 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { getUser } from '@/lib/auth'
+import { createAdminClient } from '@/lib/supabase/server'
+import { resolveModuleAccess } from '@/lib/team/module-access'
 
-export async function GET() {
-  const user = await getUser()
-  if (!user) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+export async function GET(request:Request) {
+  const access = await resolveModuleAccess(request,'originator')
+  if (!access) return NextResponse.json({error:'Originator access required'},{status:403})
 
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   const { data, error } = await supabase
     .from('originator_engine_activity_entries')
     .select('id, entry_type, activity_date, title, category, note, metrics, created_at')
-    .eq('user_id', user.id)
+    .eq('user_id', access.userId)
     .order('activity_date', { ascending: false })
     .order('created_at', { ascending: false })
 
@@ -42,9 +42,10 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const user = await getUser()
-  if (!user) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+  const access = await resolveModuleAccess(request,'originator',true)
+  if (!access) return NextResponse.json({error:'Originator editing access required'},{status:403})
 
+  if(request.headers.get('origin')!==new URL(request.url).origin)return NextResponse.json({error:'Invalid origin'},{status:403})
   const body = await request.json().catch(() => ({}))
   const entryType = body.type === 'bulk' ? 'bulk' : 'individual'
   const activityDate = String(body.date ?? '')
@@ -67,11 +68,11 @@ export async function POST(request: Request) {
     deals: Number(body.deals ?? 0),
   }
 
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   const { data, error } = await supabase
     .from('originator_engine_activity_entries')
     .insert({
-      user_id: user.id,
+      user_id: access.userId,
       entry_type: entryType,
       activity_date: activityDate,
       title: String(body.title ?? '') || null,

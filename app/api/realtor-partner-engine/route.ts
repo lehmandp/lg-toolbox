@@ -1,3 +1,4 @@
+import {fromRows} from '@/lib/team/realtor-legacy'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getUser } from '@/lib/auth'
@@ -11,15 +12,6 @@ function toRows(store:Store,userId:string){
     ...(store.secondary??[]).map(row=>({user_id:userId,client_id:String(row.id),relationship_level:'secondary',name:String(row.name??''),company:String(row.company??''),phone:String(row.phone??''),email:String(row.email??''),production:row.count==null?null:Number(row.count),prospect_stage:null,secondary_group:['Bus','BU','Prog'].includes(row.group)?row.group:'BU',primary_tier:null,birthday:'',partnership_tie:'',last_touch:String(row.lastTouch??''),notes:String(row.notes??''),call_notes:String(row.callNotes??''),updated_at:now})),
     ...(store.primary??[]).map(row=>({user_id:userId,client_id:String(row.id),relationship_level:'primary',name:String(row.name??''),company:String(row.company??''),phone:String(row.phone??''),email:String(row.email??''),production:row.families==null?null:Number(row.families),prospect_stage:null,secondary_group:null,primary_tier:['A','B','C'].includes(row.tier)?row.tier:'C',birthday:String(row.birthday??''),partnership_tie:String(row.tie??''),last_touch:String(row.lastTouch??''),notes:String(row.notes??''),call_notes:String(row.callNotes??''),updated_at:now}))
   ]
-}
-function fromRows(rows:any[]):Store{
-  const store:Store={prospects:[],secondary:[],primary:[]}
-  for(const row of rows){
-    if(row.relationship_level==='prospect')store.prospects.push({id:row.client_id,name:row.name??'',company:row.company??'',phone:row.phone??'',email:row.email??'',production:row.production==null?null:Number(row.production),notes:row.notes??'',callNotes:row.call_notes??'',stage:Number(row.prospect_stage??0)})
-    else if(row.relationship_level==='secondary')store.secondary.push({id:row.client_id,group:row.secondary_group??'BU',name:row.name??'',company:row.company??'',phone:row.phone??'',email:row.email??'',count:row.production==null?null:Number(row.production),notes:row.notes??'',callNotes:row.call_notes??'',lastTouch:row.last_touch??'',nextAction:''})
-    else if(row.relationship_level==='primary')store.primary.push({id:row.client_id,tier:row.primary_tier??'C',name:row.name??'',company:row.company??'',phone:row.phone??'',email:row.email??'',birthday:row.birthday??'',tie:row.partnership_tie??'',families:row.production==null?null:Number(row.production),notes:row.notes??'',callNotes:row.call_notes??'',lastTouch:row.last_touch??'',nextAction:''})
-  }
-  return store
 }
 export async function GET(){
   const user=await getUser()

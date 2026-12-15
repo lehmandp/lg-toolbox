@@ -1,11 +1,18 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import {resolveModuleAccess} from '@/lib/team/module-access'
+import { createAdminClient, createClient } from '@/lib/supabase/server'
 
 const fields = ['full_name','company','nmls','company_nmls','phone','email','website','business_address','license_state','license_number','tagline','review_url','disclosure'] as const
 const branding = ['logo','headshot','both','none'] as const
 const selection = [...fields,'logo_url','headshot_url','branding_default'].join(',')
 
-export async function GET() {
+export async function GET(req:Request) {
+  if(new URL(req.url).searchParams.has('workspaceId')){
+    const access=await resolveModuleAccess(req,'post-close')
+    if(!access)return NextResponse.json({error:'Post Close Manager access required'},{status:403})
+    const {data,error}=await createAdminClient().from('toolbox_profiles').select(selection).eq('user_id',access.userId).maybeSingle()
+    return error?NextResponse.json({error:'Profile unavailable'},{status:503}):NextResponse.json({profile:data},{headers:{'Cache-Control':'private, no-store'}})
+  }
   const db = await createClient()
   const { data: { user } } = await db.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
