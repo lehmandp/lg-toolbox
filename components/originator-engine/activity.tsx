@@ -1,4 +1,5 @@
 'use client'
+import {useModuleFetch} from '@/components/team-module-context'
 
 import { useEffect, useMemo, useState } from 'react'
 import OriginatorEngineNav from './nav'
@@ -35,6 +36,7 @@ function themeForToday(s:EngineSettings,d:Date) {
 }
 
 export default function OriginatorEngineActivity() {
+  const moduleFetch=useModuleFetch()
   const [rows,setRows]=useState<ActivityEntry[]>([])
   const [settings,setSettings]=useState<EngineSettings>(DEFAULT_SETTINGS)
   const [form,setForm]=useState<ActivityEntry>(emptyActivity())
@@ -52,8 +54,8 @@ export default function OriginatorEngineActivity() {
   useEffect(()=>{
     let cancelled=false
     Promise.all([
-      fetch('/api/originator-engine/activity',{cache:'no-store'}),
-      fetch('/api/originator-engine/settings',{cache:'no-store'}),
+      moduleFetch('/api/originator-engine/activity',{cache:'no-store'}),
+      moduleFetch('/api/originator-engine/settings',{cache:'no-store'}),
     ]).then(async([a,s])=>{
       if(cancelled)return
       if(a.ok){const body=await a.json();setRows(body.activity??[])}
@@ -113,14 +115,14 @@ export default function OriginatorEngineActivity() {
     setError('');setBusy(true)
     try {
     const payload={...form,type:'bulk',title:'Activity',category:'Other',note:'',date:dateKey(now)}
-    const res=await fetch('/api/originator-engine/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+    const res=await moduleFetch('/api/originator-engine/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
     if(res.ok){const body=await res.json();setRows(cur=>[body.entry as ActivityEntry,...cur]);setForm({...emptyActivity(),date:dateKey(now)});setSaved(true);setTimeout(()=>setSaved(false),1600)}
     else setError('Activity could not be saved. Try again.')
     } catch {setError('Activity could not be saved. Try again.')} finally {setBusy(false)}
   }
 
   async function saveSettings(next:EngineSettings) {
-    const res=await fetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:next})})
+    const res=await moduleFetch('/api/originator-engine/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:next})})
     if(!res.ok)return false
     setSettings(next); return true
   }

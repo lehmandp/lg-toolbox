@@ -1,7 +1,9 @@
 'use client'
+import {useTeamModule} from '@/components/team-module-context'
 import { useRef, useState, useEffect } from 'react'
 
 export default function RealtorPartnerEngine() {
+  const team=useTeamModule()
   const frame = useRef<HTMLIFrameElement>(null)
   const [height,setHeight] = useState(900)
   useEffect(()=>{
@@ -21,5 +23,5 @@ export default function RealtorPartnerEngine() {
     resize()
     return()=>{observer?.disconnect();element.removeEventListener('load',resize)}
   },[])
-  return <iframe ref={frame} title="Realtor Prospector" src="/realtor-preview.html" style={{width:'100%',height,border:0,display:'block'}} />
+  return <iframe ref={frame} title="Realtor Prospector" src={team?"/realtor-preview.html?workspaceId="+encodeURIComponent(team.workspaceId):"/realtor-preview.html"} style={{width:'100%',height,border:0,display:'block'}} />
 }

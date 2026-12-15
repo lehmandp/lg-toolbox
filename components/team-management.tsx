@@ -4,7 +4,7 @@ type Workspace={id:string;name:string;owner_user_id:string}
 type Membership={id:string;workspace_id:string;user_id:string;role:string;module_keys:string[];display_name?:string}
 type Invitation={id:string;workspace_id:string;invitee_email?:string;invitee_name?:string;role:string;module_keys:string[];status?:string}
 type TeamState={isLoanOfficer:boolean;owned:Workspace[];myMemberships:Membership[];memberWorkspaces:Workspace[];teamMembers:Membership[];invitations:Invitation[];incoming:Invitation[]}
-const available=[['pipeline','Pipeline Manager'],['post-close','Post-Close Process'],['realtor-partner','Realtor Partner Engine'],['originator','Originator Engine']] as const
+const available=[['pipeline','Pipeline Manager'],['post-close','Post Close Manager'],['realtor-partner','Realtor Prospector'],['originator','Originator Engine']] as const
 function TeamMemberEditor({member,workspaceId,busy,act}:{member:Membership;workspaceId:string;busy:boolean;act:(action:string,fields?:Record<string,unknown>)=>Promise<void>}){
  const [editing,setEditing]=useState(false)
  const [role,setRole]=useState(member.role)
@@ -79,7 +79,7 @@ export default function TeamManagement({embedded=false}:{embedded?:boolean}={}){
         <label className="block text-xs font-semibold">Invite by email<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} className="mt-2 block w-full border border-[#ddd5cc] px-3 py-2 text-sm" placeholder="processor@example.com"/></label>
         <label className="block text-xs font-semibold">Team role<select value={role} onChange={e=>setRole(e.target.value)} className="mt-2 block w-full border border-[#ddd5cc] bg-white px-3 py-2 text-sm"><option value="processor">Processor</option><option value="assistant">Assistant</option><option value="viewer">Read-only</option></select></label>
         <div><p className="mb-3 text-xs font-semibold">Module access</p><div className="grid gap-2 sm:grid-cols-2">{available.map(([key,label])=><label key={key} className="flex items-center gap-2 text-xs"><input type="checkbox" className="accent-[#a26028]" checked={permissions.includes(key)} onChange={e=>setPermissions(p=>e.target.checked?[...p,key]:p.filter(x=>x!==key))}/>{label}</label>)}</div></div>
-        <p className="text-[11px] text-muted-foreground">Toolbox AI and Loan Officer administration are never included. Only Pipeline Manager is team-enabled today; additional modules will activate as their workspace permissions are completed.</p>
+        <p className="text-[11px] text-muted-foreground">Toolbox AI and Loan Officer administration are never included. Checked apps appear in the team member’s Marketplace. Assistants and processors can edit shared records; viewers can read them. Unchecking an app revokes access.</p>
         <button type="submit" disabled={busy||!email.trim()||memberName.trim().length<2} className="bg-[#a26028] px-5 py-2.5 text-sm text-white disabled:opacity-40">Save invitation</button>
        </form>}
       </div>

@@ -36,7 +36,7 @@ function moduleIcon(path:string):NavIcon{
  return 'apps'
 }
 type Tab = { id: string; name: string; href: string; kind: 'home' | 'module' | 'tool' | 'directory' }
-export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, aiConnected=false, welcomeName='', viewerId='' }: { catalog: Tool[]; aiAllowed?:boolean; aiConnected?:boolean; welcomeName?:string; viewerId?:string }) {
+export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, aiConnected=false, welcomeName='', viewerId='', isLoanOfficer=true }: { catalog: Tool[]; aiAllowed?:boolean; aiConnected?:boolean; welcomeName?:string; viewerId?:string; isLoanOfficer?:boolean }) {
   const [active, setActive] = useState('home')
   const [tabs, setTabs] = useState<Tab[]>([{ id: 'home', name: aiConnected?'Toolbox AI':'Home', href: '/workspace', kind: 'home' }])
   const [collapsed,setCollapsed]=useState(false)
@@ -236,7 +236,7 @@ export default function ToolboxWorkspacePreview({ catalog, aiAllowed=true, aiCon
             </div>)}
           </div>
           <button onClick={()=>open('Marketplace','/marketplace','module')} className="mt-8 text-sm text-primary underline">Browse Marketplace →</button>
-        </main> : tab.href.startsWith('/html-tool/') ? <HtmlToolViewer id={tab.href.split('/')[2]}/> : isInlineNativeModule(tab.href) ? <InlineNativeModule path={tab.href} /> : (tab.href === '/loan-pilot' || tab.href === '/post-close') ? <main className="mx-auto max-w-3xl px-7 py-20"><h1>{tab.name}</h1><p className="mt-4 text-sm text-muted-foreground">This app is unavailable. Return to the workspace or contact support.</p></main> : tab.href.startsWith('/') || /^https?:\/\//.test(tab.href) ? <main className="flex min-h-[75vh] flex-col"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2ded8] bg-[#faf9f7] px-5 py-3"><span className="text-xs text-muted-foreground">{tab.kind==='tool'?'Native tool':'Native app'}</span><button onClick={()=>openNewWindow(tab.href)} className="text-xs text-primary">Open in new browser tab ↗</button></div><iframe title={tab.name} src={tab.href} referrerPolicy="strict-origin-when-cross-origin" className="min-h-[75vh] w-full flex-1 border-0" /></main> : null}
+        </main> : tab.href.startsWith('/html-tool/') ? <HtmlToolViewer id={tab.href.split('/')[2]}/> : isInlineNativeModule(tab.href) ? <InlineNativeModule path={tab.href} isLoanOfficer={isLoanOfficer} /> : (tab.href === '/loan-pilot' || tab.href === '/post-close') ? <main className="mx-auto max-w-3xl px-7 py-20"><h1>{tab.name}</h1><p className="mt-4 text-sm text-muted-foreground">This app is unavailable. Return to the workspace or contact support.</p></main> : tab.href.startsWith('/') || /^https?:\/\//.test(tab.href) ? <main className="flex min-h-[75vh] flex-col"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2ded8] bg-[#faf9f7] px-5 py-3"><span className="text-xs text-muted-foreground">{tab.kind==='tool'?'Native tool':'Native app'}</span><button onClick={()=>openNewWindow(tab.href)} className="text-xs text-primary">Open in new browser tab ↗</button></div><iframe title={tab.name} src={tab.href} referrerPolicy="strict-origin-when-cross-origin" className="min-h-[75vh] w-full flex-1 border-0" /></main> : null}
       </div>)}
 
     </div>

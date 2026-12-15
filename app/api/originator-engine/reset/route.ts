@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { getUser } from '@/lib/auth'
+import { resolveModuleAccess } from '@/lib/team/module-access'
 import { DEFAULT_SETTINGS } from '@/components/originator-engine/storage'
 
-export async function POST() {
-  const user = await getUser()
-  if (!user) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
+export async function POST(request:Request) {
+  const access=await resolveModuleAccess(request,'originator',true)
+  if(!access||access.userId!==access.viewerId)return NextResponse.json({error:'Only the owning Loan Officer may reset Originator Engine'},{status:403})
+  if(request.headers.get('origin')!==new URL(request.url).origin)return NextResponse.json({error:'Invalid origin'},{status:403})
 
   const supabase = await createClient()
 
@@ -13,7 +14,7 @@ export async function POST() {
     .from('originator_engine_settings')
     .upsert(
       {
-        user_id: user.id,
+        user_id: access.userId,
         settings: DEFAULT_SETTINGS,
         updated_at: new Date().toISOString(),
       },
@@ -27,7 +28,7 @@ export async function POST() {
   const { error: activityError } = await supabase
     .from('originator_engine_activity_entries')
     .delete()
-    .eq('user_id', user.id)
+    .eq('user_id', access.userId)
 
   if (activityError) {
     return NextResponse.json({ error: activityError.message }, { status: 500 })

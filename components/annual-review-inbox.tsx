@@ -1,4 +1,5 @@
 'use client'
+import {useModuleFetch} from '@/components/team-module-context'
 import {useEffect,useState,useRef} from 'react'
 import EditableEmailTemplate from '@/components/editable-email-template'
 import {printReportElement} from '@/lib/print-report'
@@ -29,14 +30,15 @@ function invitationHtml(profile:Profile){
 }
 const val=(v:unknown)=>Array.isArray(v)?v.join(', '):String(v??'')
 export default function AnnualReviewInbox(){
+ const moduleFetch=useModuleFetch()
  const [rows,setRows]=useState<Response[]>([]),[token,setToken]=useState(''),[tab,setTab]=useState('inbox'),[selected,setSelected]=useState<Response|null>(null),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[origin,setOrigin]=useState(''),[custom,setCustom]=useState(''),[professional,setProfessional]=useState<Profile>({})
  const [profileReady,setProfileReady]=useState(false)
  const reportRef=useRef<HTMLDivElement>(null)
- async function refresh(){setBusy(true);try{const res=await fetch('/api/annual-review',{cache:'no-store'});const data=await res.json();if(!res.ok)throw Error(data.error);setRows(data.responses??[]);setToken(data.token??'')}catch(e){setNotice(e instanceof Error?e.message:'Unable to load inbox')}finally{setBusy(false)}}
- useEffect(()=>{setOrigin(window.location.origin);void refresh();fetch('/api/profile',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('Professional Settings unavailable');const d=await r.json();setProfessional(d.profile||{})}).catch(()=>setNotice('Professional Settings unavailable. Check your signature before copying.')).finally(()=>setProfileReady(true))},[])
+ async function refresh(){setBusy(true);try{const res=await moduleFetch('/api/annual-review',{cache:'no-store'});const data=await res.json();if(!res.ok)throw Error(data.error);setRows(data.responses??[]);setToken(data.token??'')}catch(e){setNotice(e instanceof Error?e.message:'Unable to load inbox')}finally{setBusy(false)}}
+ useEffect(()=>{setOrigin(window.location.origin);void refresh();moduleFetch('/api/profile',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('Professional Settings unavailable');const d=await r.json();setProfessional(d.profile||{})}).catch(()=>setNotice('Professional Settings unavailable. Check your signature before copying.')).finally(()=>setProfileReady(true))},[])
  const link=origin&&token?origin+'/r/'+shortToken(token):''
  const invitationLink=custom.trim()?safeUrl(custom.trim()):link
- async function action(id:string,action:string){if(action==='delete'&&!confirm('Permanently delete this response? First preserve any records required by your retention policy.'))return;setBusy(true);setNotice('');try{const res=await fetch('/api/annual-review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,action})});const data=await res.json();if(!res.ok)throw Error(data.error);if(action!=='read')setSelected(null);await refresh()}catch(e){setNotice(e instanceof Error?e.message:'Unable to save')}finally{setBusy(false)}}
+ async function action(id:string,action:string){if(action==='delete'&&!confirm('Permanently delete this response? First preserve any records required by your retention policy.'))return;setBusy(true);setNotice('');try{const res=await moduleFetch('/api/annual-review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,action})});const data=await res.json();if(!res.ok)throw Error(data.error);if(action!=='read')setSelected(null);await refresh()}catch(e){setNotice(e instanceof Error?e.message:'Unable to save')}finally{setBusy(false)}}
  async function copy(s:string){try{await navigator.clipboard.writeText(s);setNotice('Copied to clipboard.')}catch{setNotice('Copy unavailable. Select and copy manually.')}}
  const formatted=(r:Response)=>['Annual Homeownership Review',new Date(r.created_at).toLocaleString(),...groups.flatMap(g=>[g.label,...g.fields.filter(k=>r.answers[k]).map(k=>(labels[k]||k)+': '+val(r.answers[k]))])].join('\n')
  const visible=rows.filter(r=>!!r.archived_at===(tab==='archive'))

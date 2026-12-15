@@ -1,4 +1,5 @@
 'use client'
+import {useModuleFetch} from '@/components/team-module-context'
 import {useEffect,useState} from 'react'
 import EditableEmailTemplate from '@/components/editable-email-template'
 import AnnualReviewInbox from '@/components/annual-review-inbox'
@@ -69,9 +70,10 @@ function Email({id,reviewUrl,ready}:{id:string;reviewUrl:string;ready:boolean}){
 }
 const stageTabs=[['post','Post-Close'],['day30','30-Day'],['month6','6-Month'],['annual','Annual Review'],['overview','Process Overview']]
 export default function PostCloseProcess(){
+ const moduleFetch=useModuleFetch()
  const [stage,setStage]=useState('post'),[post,setPost]=useState('file'),[annual,setAnnual]=useState('inbox'),[agent,setAgent]=useState('first'),[profile,setProfile]=useState<{review_url?:string;logo_url?:string;company?:string}>({})
  const [profileReady,setProfileReady]=useState(false)
- useEffect(()=>{fetch('/api/profile',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.profile)setProfile(d.profile)}).catch(()=>{}).finally(()=>setProfileReady(true))},[])
+ useEffect(()=>{moduleFetch('/api/profile',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.profile)setProfile(d.profile)}).catch(()=>{}).finally(()=>setProfileReady(true))},[])
  const reviewUrl=safeUrl(profile.review_url||'')
  const card='border border-[#e2dcd4] bg-white p-[18px]'
  const tab=(active:boolean)=>'px-3 py-2 text-xs font-semibold transition-colors '+(active?'bg-[#a26028] text-white':'text-[#1f2937] hover:bg-[#f3eee8]')
