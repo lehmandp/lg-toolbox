@@ -8,7 +8,7 @@ create table public.toolbox_pipeline_loans (
  loan_type text not null default 'VA',
  purpose text not null default 'Purchase' check (purpose in ('Purchase','Refi')),
  processor text not null default '',
- status text not null default 'Submitted' check (status in ('Submitted','Conditionally Approved','Resubmitted','Clear to Close','Docs Out','Docs Signed','Funded')),
+ status text not null default 'Submitted' check (status in ('Submitted','Conditionally Approved','Resubmitted','Clear to Close','Docs Out','Docs Signed','Funded','Cancelled')),
  locked boolean not null default false,
  lock_exp date,
  submitted date,

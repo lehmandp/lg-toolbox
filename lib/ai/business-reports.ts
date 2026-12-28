@@ -28,7 +28,7 @@ export async function readBusinessReport(uid:string,kind:ReportKind,date:string)
  }
  const {data:team,error:teamError}=await db.from('toolbox_team_workspaces').select('id,name').eq('owner_user_id',uid).maybeSingle()
  if(teamError||!team)throw Error('Your owned pipeline team is unavailable.')
- const {data,error,count}=await db.from('toolbox_pipeline_loans').select('id,borrower,loan_type,purpose,status,closing,contingency_removal,locked,lock_exp,processor,appraisal_na,appraisal_ordered,appraisal_received,title_na,title_ordered,title_received,insurance_na,hazard_insurance_ordered,hazard_insurance_complete,termite_na,termite_requested,termite_report_received,updated_at',{count:'exact'}).eq('workspace_id',team.id).neq('status','Funded').order('closing',{ascending:true,nullsFirst:false}).limit(500)
+ const {data,error,count}=await db.from('toolbox_pipeline_loans').select('id,borrower,loan_type,purpose,status,closing,contingency_removal,locked,lock_exp,processor,appraisal_na,appraisal_ordered,appraisal_received,title_na,title_ordered,title_received,insurance_na,hazard_insurance_ordered,hazard_insurance_complete,termite_na,termite_requested,termite_report_received,updated_at',{count:'exact'}).eq('workspace_id',team.id).neq('status','Funded').neq('status','Cancelled').order('closing',{ascending:true,nullsFirst:false}).limit(500)
  if(error)throw Error('Pipeline records unavailable.')
  if((count??0)>500)throw Error('More than 500 active loans; use Pipeline Manager to generate this report.')
  const loans=data??[]
