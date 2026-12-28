@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import {withLoanOfficerTeamNames} from '@/lib/team/names'
 
 const schemaUnavailable=()=>NextResponse.json({error:'Team and pipeline database setup has not been activated.',setupRequired:true},{status:503})
-const statuses=['Submitted','Conditionally Approved','Resubmitted','Clear to Close','Docs Out','Docs Signed','Funded']
+const statuses=['Submitted','Conditionally Approved','Resubmitted','Clear to Close','Docs Out','Docs Signed','Funded','Cancelled']
 const flags=['appraisal_ordered','appraisal_received','title_ordered','title_received','termite_report_received','termite_completion_received','hazard_insurance_ordered','hazard_insurance_complete','locked'] as const
 const dates=['lock_exp','submitted','approval','closing','contingency_removal','funded_date'] as const
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
@@ -101,9 +101,11 @@ export async function POST(req:Request){
    else return NextResponse.json({error:'Field not available for quick editing'},{status:400})
   }
   if(patch.locked===false)patch.lock_exp=null
-  const {data,error}=await db.from('toolbox_pipeline_loans').update({...patch,updated_by:viewer.user.id,updated_at:now}).eq('workspace_id',access.workspaceId).eq('id',body.loanId).select('*').maybeSingle()
+  let update=db.from('toolbox_pipeline_loans').update({...patch,updated_by:viewer.user.id,updated_at:now}).eq('workspace_id',access.workspaceId).eq('id',body.loanId)
+  if(patch.status==='Cancelled')update=update.neq('status','Funded')
+  const {data,error}=await update.select('*').maybeSingle()
   if(error)return NextResponse.json({error:'Could not save quick update'},{status:500})
-  return data?NextResponse.json({ok:true,loan:data}):NextResponse.json({error:'Loan not found'},{status:404})
+  return data?NextResponse.json({ok:true,loan:data}):NextResponse.json({error:patch.status==='Cancelled'?'Loan not found or already funded':'Loan not found'},{status:404})
  }
  if(body.action==='save'){
   const parsed=parseLoan(body.loan)
@@ -120,9 +122,11 @@ export async function POST(req:Request){
   }
   if(body.loanId){
    if(!uuid(body.loanId))return NextResponse.json({error:'Invalid loan ID'},{status:400})
-   const {data,error}=await db.from('toolbox_pipeline_loans').update({...parsed,updated_by:viewer.user.id,updated_at:now}).eq('workspace_id',access.workspaceId).eq('id',body.loanId).select('id').maybeSingle()
+   let update=db.from('toolbox_pipeline_loans').update({...parsed,updated_by:viewer.user.id,updated_at:now}).eq('workspace_id',access.workspaceId).eq('id',body.loanId)
+   if(parsed.status==='Cancelled')update=update.neq('status','Funded')
+   const {data,error}=await update.select('id').maybeSingle()
    if(error)return NextResponse.json({error:'Could not update loan'},{status:500})
-   return data?NextResponse.json({ok:true}):NextResponse.json({error:'Loan not found'},{status:404})
+   return data?NextResponse.json({ok:true}):NextResponse.json({error:parsed.status==='Cancelled'?'Loan not found or already funded':'Loan not found'},{status:404})
   }
   const {error}=await db.from('toolbox_pipeline_loans').insert({...parsed,workspace_id:access.workspaceId,created_by:viewer.user.id,updated_by:viewer.user.id,updated_at:now})
   if(error)return NextResponse.json({error:'Could not create loan'},{status:500})
